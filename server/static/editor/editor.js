@@ -906,7 +906,7 @@ function addCover() {
 const aiLog = [];
 const aiSave = (...messages) => apiCall(`/api/jobs/${JOB}/ai-chat`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({messages})}).catch(() => {});
 apiCall(`/api/jobs/${JOB}/ai-chat`).then((c) => { if (Array.isArray(c) && c.length) { aiLog.unshift(...c); drawAILog(); } }).catch(() => {});
-const AI_EXAMPLES = ['Đổi màu phụ đề sang vàng, viền đen dày hơn', 'Thêm chuyển cảnh mờ chéo 0.6s cho mọi clip', 'Áp bộ lọc ấm, tăng tương phản nhẹ', 'Làm tối các video 30%', 'Thêm tiêu đề 3 giây đầu', 'Phụ đề sai lời, tra lời bài hát và sửa lại cho đúng'];
+const AI_EXAMPLES = ['Đổi màu phụ đề sang vàng, viền đen dày hơn', 'Thêm chuyển cảnh mờ chéo 0.6s cho mọi clip', 'Áp bộ lọc ấm, tăng tương phản nhẹ', 'Làm tối các video 30%', 'Thêm tiêu đề 3 giây đầu', 'Phụ đề sai lời, tra lời bài hát và sửa lại cho đúng', 'Phụ đề chạy trước giọng hát, đồng bộ lại', 'Đổi hết cảnh sang biển hoàng hôn', 'Đưa cảnh cuối lên đầu', 'Kéo dài câu phụ đề đầu thêm 1 giây', 'Xuất video TikTok rồi đăng'];
 function renderAI(box) {
   box.innerHTML = `<h3>Sửa bằng AI</h3>
     <div class="ailog" id="aiLog"></div>
@@ -1035,12 +1035,70 @@ async function cleanupAfterExport() {
     if (r.freed > 1e6) toast(`🧹 Đã dọn ${(r.freed / 1e6).toFixed(1)} MB file tạm`);
   } catch {}
 }
+/* Lệnh Studio do AI gọi: chạy đúng các hàm mà nút bấm trong Studio dùng. Trả true nếu đã làm. */
+function studioCmd(o) {
+  const ids = Array.isArray(o.ids) ? o.ids.filter((id) => clip(id)) : [];
+  const at = typeof o.at === 'number' ? clamp(o.at, 0, Math.max(duration(), o.at)) : T;
+  const withSel = (fn) => { if (ids.length) sel = new Set(ids); fn(); return true; };
+  const jointsAll = () => TL.tracks.flatMap(joints);
+  switch (o.cmd) {
+    case 'split': T = at; return withSel(() => splitAt(at));
+    case 'duplicate': return withSel(duplicateSel);
+    case 'delete': return withSel(() => deleteSel(o.ripple ?? rippleOn));
+    case 'group': return withSel(groupSel);
+    case 'ungroup': return withSel(ungroupSel);
+    case 'detach_audio': return withSel(detachAudio);
+    case 'align_scenes': alignScenesToLyrics(); return true;
+    case 'reorder': {
+      const cs = ids.map(clip); if (cs.length < 2) return false;
+      const tr = cs[0].track, slots = TL.clips.filter((c) => c.track === tr && ids.includes(c.id)).sort((a, b) => a.start - b.start);
+      let t = slots[0].start;
+      for (const c of cs.filter((c) => c.track === tr)) { c.start = q(t); t += c.dur; }
+      commit(); return true;
+    }
+    case 'add_lyric': { T = at; addLyricLine(); const c = clip([...sel][0]); if (c && o.text) { setWords(c.lines[0], String(o.text)); c.name = String(o.text); commit(); } return true; }
+    case 'add_cover': { T = at; addCover(); const c = clip([...sel][0]); if (c) { for (const k of ['dur', 'x', 'y', 'w', 'h', 'blur']) if (typeof o[k] === 'number') c[k] = o[k]; commit(); } return true; }
+    case 'add_text': { const p = TEXT_PRESETS.find((x) => x.name === o.preset) || TEXT_PRESETS[0]; addText({...p, name: String(o.text || p.name)}, at); return true; }
+    case 'add_track': newTrack('mixed', 0); commit(); return true;
+    case 'seek': seek(at); return true;
+    case 'play': if (!playing) togglePlay(); return true;
+    case 'pause': if (playing) togglePlay(); return true;
+    case 'zoom_fit': zoomFit(); return true;
+    case 'undo': undo(); return true;
+    case 'redo': redo(); return true;
+    case 'snap': snapOn = o.on ?? !snapOn; $('#snap')?.classList.toggle('on', snapOn); return true;
+    case 'ripple': if ((o.on ?? !rippleOn) !== rippleOn) $('#ripple').click(); return true;
+    case 'safe_area': if ((o.on ?? !safeOn) !== safeOn) $('#safe').click(); return true;
+    case 'transitions': {
+      if (o.mode === 'none') { applyTransition('none', TL.clips.filter((c) => c.transition)); return true; }
+      const js = jointsAll(); if (!js.length) return false;
+      const pool = o.mode === 'smooth' ? ['dissolve-zoom', 'blur-dissolve', 'soft-push', 'light-leak', 'fade'] : TRANS.slice(1).map((t) => t[0]);
+      js.forEach((c) => (c.transition = {type: pool[Math.floor(Math.random() * pool.length)], dur: trDur()})); commit(); return true;
+    }
+  }
+  return false;
+}
+function runPostAI(post) {
+  for (const o of post) {
+    if (o.cmd === 'export') {
+      let last = {}; try { last = JSON.parse(localStorage.getItem('ed.export') || '{}'); } catch {}
+      const v = {height: 0, quality: 'high', fps: 0, format: 'mp4', speed: 'balanced', abr: 192, ...last, ...(XPRESETS[o.preset] || {})};
+      for (const k of ['height', 'quality', 'fps', 'format', 'speed', 'abr', 'name']) if (o[k] != null && o[k] !== '' && !(o[k] === 0 && XPRESETS[o.preset])) v[k] = o[k];
+      if (v.name) META.exportName = v.name;
+      const share = post.some((x) => x.cmd === 'share');
+      exportVideo(v).then(() => { if (share) { const w = setInterval(() => { if ($('#xtt')) { clearInterval(w); $('#xtt').click(); } }, 1000); } });
+      return;
+    }
+    if (o.cmd === 'share') { location.href = `/?share=${encodeURIComponent(JOB)}`; return; }
+  }
+}
 function applyAIOps(ops) {
-  let n = 0;
+  let n = 0, done = 0; const post = [];
   const byId = (id) => TL.clips.find((c) => c.id === id);
   const ids = (o) => (Array.isArray(o.ids) ? o.ids : o.id ? [o.id] : []).map(byId).filter(Boolean);
   const trOK = new Set(TRANS.map((t) => t[0]));
   for (const o of ops) {
+    if (o.op === 'update' && o.media?.src?.startsWith('clips/') && !TL.media.some((m) => m.src === o.media.src)) TL.media.push(o.media);
     if (o.op === 'update' && o.set) for (const c of ids(o)) {
       for (const [k, v] of Object.entries(o.set)) if (k !== 'id') setK(c, k, v);
       if (c.transition && !trOK.has(c.transition.type)) c.transition.type = 'fade'; // tên lạ -> mờ chéo
@@ -1054,6 +1112,9 @@ function applyAIOps(ops) {
       if (!t || t.kind === 'main') { t = newTrack('video', 0); t.name = trackName || 'Video Pixabay'; }
       TL.clips.push({start: 0, dur: 5, ...c, track: t.id, id: uid()}); n++;
     }
+    else if (o.op === 'track' && o.set) { const t = TL.tracks.find((x) => x.id === o.id); if (t) { for (const k of ['hidden', 'muted', 'locked', 'name']) if (k in o.set) t[k] = o.set[k]; n++; } }
+    else if (o.op === 'rename' && o.title) { META.title = o.title; if ($('#ptitle')) $('#ptitle').value = o.title; n++; }
+    else if (o.op === 'studio') { if (o.cmd === 'export' || o.cmd === 'share') post.push(o); else { if (n) commit(); n = 0; done += studioCmd(o) ? 1 : 0; } }
     else if (o.op === 'add' && o.clip) {
       const {trackName, ...c} = o.clip;
       let t = TL.tracks.find((x) => x.id === c.track) || (trackName && TL.tracks.find((x) => x.name === trackName));
@@ -1071,7 +1132,8 @@ function applyAIOps(ops) {
     }
   }
   if (n) { sel = new Set([...sel].filter(byId)); commit(); }
-  return n;
+  if (post.length) setTimeout(() => runPostAI(post), 300);
+  return n + done + post.length;
 }
 
 /* ---- tab bên phải ---- */

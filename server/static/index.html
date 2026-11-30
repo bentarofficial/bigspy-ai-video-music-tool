@@ -1142,7 +1142,7 @@ function jobMenu(j, btn) {
 
 const get = (o, k) => k.split('.').reduce((a, p) => a?.[p], o);
 /* ---- sửa bằng AI + xuất video ngay trên trang chủ ---- */
-const AI_EXAMPLES = ['Đổi màu phụ đề sang vàng, viền đen dày hơn', 'Thêm chuyển cảnh mờ chéo 0.6s cho mọi clip', 'Áp bộ lọc ấm, tăng tương phản nhẹ', 'Làm tối các video 30%', 'Thêm tiêu đề 3 giây đầu', 'Phụ đề sai lời, tra lời bài hát và sửa lại cho đúng'];
+const AI_EXAMPLES = ['Đổi màu phụ đề sang vàng, viền đen dày hơn', 'Thêm chuyển cảnh mờ chéo 0.6s cho mọi clip', 'Áp bộ lọc ấm, tăng tương phản nhẹ', 'Làm tối các video 30%', 'Thêm tiêu đề 3 giây đầu', 'Phụ đề sai lời, tra lời bài hát và sửa lại cho đúng', 'Phụ đề chạy trước giọng hát, đồng bộ lại', 'Đổi hết cảnh sang biển hoàng hôn', 'Đưa cảnh cuối lên đầu', 'Kéo dài câu phụ đề đầu thêm 1 giây', 'Xuất video TikTok rồi đăng'];
 function bindAI(id) {
   const box = $('#aiCard .aiex');
   for (const x of AI_EXAMPLES) { const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.textContent = x; b.onclick = () => { $('#aiIn').value = x; $('#aiIn').focus(); }; box.append(b); }

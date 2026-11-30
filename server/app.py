@@ -846,6 +846,8 @@ Các thao tác được phép:
   // Khi đổi filter, giữ nguyên các giá trị cũ không liên quan. "Tăng nhẹ" ~ 15-25.
   // preset: {presets}
 
+CO KÉO / DỜI CLIP: dùng "update" với "start" (dời), "dur" (co/kéo dài), "in" (cắt bớt đầu nguồn, giây trong file gốc).
+Với câu lời (lyrics) chỉ cần đổi start/dur/in, chữ karaoke tự co giãn theo khung. Tránh để clip cùng track chồng lên nhau.
 Quy ước clip: start/dur tính bằng giây; video có volume (0-2), dim (0-1, làm tối), fit ("cover"/"contain"),
 scale, x, y (% vị trí, 50 = giữa), kenBurns (bool), speed, fadeIn/fadeOut (giây),
 transition {"type": "<một trong: {transitions}>", "dur": 0.5}. "Mờ chéo" = "fade".
@@ -859,6 +861,27 @@ SỬA CHỮ PHỤ ĐỀ (lời):
 - Người dùng nói phụ đề lệch THỜI GIAN (chạy trước/chạy sau/chậm/nhanh hơn giọng hát, lệch câu, không khớp nhịp,
   "gen/render lại phụ đề") -> {"op":"resync_lyrics"} (máy nghe lại giọng hát, tạo lại toàn bộ thời gian phụ đề,
   giữ kiểu chữ). KHÔNG tự dời start/dur thủ công và KHÔNG dùng fix_lyrics cho lỗi thời gian.
+ĐIỀU KHIỂN STUDIO (mọi nút/thao tác trong Studio đều gọi được; làm được nhiều bước trong một lệnh, theo đúng thứ tự):
+- {"op":"track","id":"<track id>","set":{"hidden":true,"muted":true,"locked":false,"name":"..."}}  // ẩn/tắt tiếng/khoá/đổi tên track
+- {"op":"replace_scene","ids":["<clip video id>",...],"query":"English visual search terms"}  // thay cảnh video bằng clip Pixabay mới;
+  "ids":"all" = mọi cảnh Video chính (vd "đổi hết sang cảnh biển"). Mỗi lệnh tối đa 40 cảnh.
+- {"op":"add_logo","name":"<tên file trong thư viện logo>","position":"top-right|top-left|bottom-right|bottom-left","size":14,"opacity":0.9}
+  // thư viện logo: {logos}. Bỏ logo = delete clip có isLogo.
+- {"op":"rename","title":"<tên dự án mới>"}
+- {"op":"studio","cmd":"<lệnh>", ...}  với lệnh:
+  "split" {"at":giây,"ids":[...] tuỳ chọn}   // tách clip tại thời điểm
+  "duplicate" {"ids":[...]} | "delete" {"ids":[...],"ripple":true} (ripple = dồn clip phía sau lấp chỗ trống)
+  "group" {"ids":[...]} | "ungroup" {"ids":[...]} | "detach_audio" {"ids":[clip video...]}
+  "reorder" {"ids":[clip id theo THỨ TỰ MỚI]}   // sắp xếp lại các cảnh trên cùng track: xếp liền nhau theo thứ tự mới, giữ độ dài từng cảnh
+  "align_scenes"   // dời điểm chuyển cảnh ra khoảng nghỉ giữa câu hát
+  "add_lyric" {"at":giây,"text":"..."} | "add_cover" {"at":giây,"dur":3,"x":50,"y":85,"w":80,"h":14} (khung làm mờ che chữ/logo có sẵn)
+  "add_text" {"at":giây,"text":"...","preset":"Tiêu đề|Chữ mờ dần|Gõ chữ|Nảy|Trượt lên|Neon|Hộp đen|Viền dày|Nhãn màu|Mờ ảo"}
+  "add_track" | "seek" {"at":giây} | "play" | "pause" | "zoom_fit" | "undo" | "redo"
+  "snap" {"on":bool} | "ripple" {"on":bool} | "safe_area" {"on":bool}
+  "transitions" {"mode":"random|smooth|none"}   // đặt chuyển cảnh cho mọi chỗ nối
+  "export" {"preset":"tiktok|youtube|reels|zalo","height":0|480|720|1080|1440|2160,"quality":"low|medium|high|best",
+            "fps":0|24|25|30|50|60,"format":"mp4|hevc|webm|mp3","name":"tên file"}   // xuất video (luôn để CUỐI)
+  "share"   // mở hộp đăng TikTok/mạng xã hội (người dùng tự bấm xác nhận đăng); để sau "export"
 Khi đổi kiểu phụ đề, áp dụng cho MỌI clip lyrics. Chỉ dùng id có trong timeline. Không tự bịa file media mới.
 Nếu yêu cầu không làm được, trả "ops": [] và giải thích trong "reply".
 
@@ -901,6 +924,7 @@ def ai_edit(job_id: str, body: dict):
               .replace("{selected}", json.dumps(body.get("selected") or [], ensure_ascii=False))
               .replace("{presets}", ", ".join(body.get("presets") or []) or "warm, cool, cinematic, vintage, bw")
               .replace("{transitions}", ", ".join(body.get("transitions") or []) or "fade, slide-left, wipe-left")
+              .replace("{logos}", ", ".join(x["name"] for x in list_logos()) or "(trống)")
               .replace("{request}", req))
     try:
         out = llm.ask(prompt, effort="low", timeout=300, images=[str(p) for p in images])
@@ -937,9 +961,77 @@ def ai_edit(job_id: str, body: dict):
                 ops.append(pixabay_add_op(job_id, tl, o))
             except Exception as e:
                 reply = (reply + f" Không thêm được clip Pixabay: {e}").strip()
-        elif o.get("op") in {"update", "delete", "add", "timeline"}:
+        elif o.get("op") == "replace_scene":
+            try:
+                r = replace_scene_ops(job_id, tl, o)
+                ops += r
+                reply = (reply + f" Đã thay {len(r)} cảnh bằng clip Pixabay mới.").strip()
+            except Exception as e:
+                reply = (reply + f" Không thay được cảnh: {e}").strip()
+        elif o.get("op") == "add_logo":
+            try:
+                ops.append(add_logo_op(job_id, tl, o))
+            except Exception as e:
+                reply = (reply + f" Không thêm được logo: {e}").strip()
+        elif o.get("op") == "rename" and str(o.get("title") or "").strip():
+            rename_job(job_id, {"title": o["title"]})
+            ops.append({"op": "rename", "title": str(o["title"]).strip()[:120]})
+        elif o.get("op") in {"update", "delete", "add", "timeline", "track", "studio"}:
             ops.append(o)
     return {"reply": reply, "ops": ops}
+
+
+def replace_scene_ops(job_id: str, tl: dict, o: dict) -> list[dict]:
+    """Thay nguồn các clip video (cảnh) bằng clip Pixabay mới theo từ khoá; giữ start/dur/hiệu ứng."""
+    from musicvideo.pixabay import Pixabay
+    load_env()
+    key = os.environ.get("PIXABAY_API_KEY", "")
+    if not key:
+        raise ValueError("Chưa kết nối Pixabay trong Cài đặt")
+    query = str(o.get("query") or "").strip()[:100]
+    if not query:
+        raise ValueError("Thiếu từ khoá")
+    main = next((t["id"] for t in tl.get("tracks", []) if t.get("kind") == "main"), None)
+    ids = o.get("ids")
+    vids = [c for c in tl.get("clips", []) if c.get("type") in ("video", "image") and not c.get("isLogo")
+            and ((ids == "all" and c.get("track") == main) or (isinstance(ids, list) and c.get("id") in ids))][:40]
+    if not vids:
+        raise ValueError("không có cảnh nào để thay")
+    used = {int(m.group(1)) for c in tl.get("clips", []) if (m := re.search(r"pixabay_(\d+)", str(c.get("src") or "")))}
+    px = Pixabay(key, CACHE_DIR, CLIPS_DIR, project_id=job_id)
+    portrait = tl.get("height", 0) > tl.get("width", 0)
+    out = []
+    for c in vids:
+        hit = px.find(query, float(c.get("dur") or 5) + 0.5, portrait, used)
+        if not hit:
+            break
+        used.add(int(hit["id"]))
+        src = px.download(hit).relative_to(PUBLIC_DIR).as_posix()
+        sd = float(hit.get("duration") or c.get("dur") or 5)
+        media = {"id": _uid(), "name": f"Pixabay: {query}", "src": src, "type": "video", "duration": sd}
+        out.append({"op": "update", "ids": [c["id"]], "media": media,
+                    "set": {"type": "video", "src": src, "srcDur": sd, "in": 0, "loop": True, "name": query, "volume": 0}})
+    px.record_project(used)
+    if not out:
+        raise ValueError(f"không tìm thấy clip cho '{query}'")
+    return out
+
+
+def add_logo_op(job_id: str, tl: dict, o: dict) -> dict:
+    f = _logo_path(str(o.get("name") or ""))
+    if not f.is_file():
+        raise ValueError("không có logo này trong thư viện")
+    dst = PUBLIC_DIR / "jobs" / job_id / "media" / f"logo-{f.name}"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(f, dst)
+    pos = o.get("position") if o.get("position") in {"top-right", "top-left", "bottom-right", "bottom-left"} else "top-right"
+    end = max([c.get("start", 0) + c.get("dur", 0) for c in tl.get("clips", [])] or [10])
+    lg = {"src": dst.relative_to(PUBLIC_DIR).as_posix(), "position": pos,
+          "size": max(3.0, min(50.0, float(o.get("size") or 14))), "opacity": max(0.1, min(1.0, float(o.get("opacity") or 0.9)))}
+    c = _logo_clip(lg, tl.get("width", 1080), tl.get("height", 1920), round(end, 3))
+    c.pop("id", None)
+    c["trackName"] = "Logo"
+    return {"op": "add", "clip": c}
 
 
 def pixabay_add_op(job_id: str, tl: dict, request: dict) -> dict:
@@ -1077,6 +1169,20 @@ def resync_lyrics_ops(job_id: str, tl: dict) -> dict:
     return {"reply": msg, "ops": ops + scene_ops}
 
 
+def reorder_ops(tl: dict, ids: list) -> list[dict]:
+    """Xếp lại các clip (cùng track) liền nhau theo thứ tự mới, giữ độ dài từng clip."""
+    by = {c.get("id"): c for c in tl.get("clips", [])}
+    cs = [by[i] for i in ids if i in by]
+    if len(cs) < 2:
+        return []
+    cs = [c for c in cs if c.get("track") == cs[0].get("track")]
+    t, out = min(c["start"] for c in cs), []
+    for c in cs:
+        out.append({"op": "update", "ids": [c["id"]], "set": {"start": round(t, 3)}})
+        t += c["dur"]
+    return out
+
+
 def align_scenes_ops(tl: dict, lines: list[tuple[float, float]], min_len: float = 1.2) -> list[dict]:
     """Giống alignScenesToLyrics của Editor: dời điểm nối cảnh rơi giữa câu hát ra khoảng nghỉ gần nhất."""
     lines = sorted(lines)
@@ -1161,7 +1267,17 @@ def apply_ai_ops(tl: dict, ops: list) -> int:
     for o in ops:
         kind = o.get("op")
         targets = [by_id[i] for i in (o.get("ids") or ([o["id"]] if o.get("id") else [])) if i in by_id]
-        if kind == "update" and isinstance(o.get("set"), dict):
+        if kind == "track" and isinstance(o.get("set"), dict):
+            t = next((x for x in tracks if x.get("id") == o.get("id")), None)
+            if t:
+                t.update({k: v for k, v in o["set"].items() if k in ("hidden", "muted", "locked", "name")})
+                n += 1
+        elif kind == "update" and isinstance(o.get("set"), dict):
+            m = o.get("media")
+            if isinstance(m, dict) and str(m.get("src", "")).startswith("clips/"):
+                media = tl.setdefault("media", [])
+                if not any(x.get("src") == m["src"] for x in media):
+                    media.append(m)
             for c in targets:
                 for k, v in o["set"].items():
                     if k != "id":
@@ -1300,11 +1416,35 @@ def ai_apply(job_id: str, body: dict):
     except HTTPException as e:
         _chat_add(d, me, {"who": "ai err", "text": "⚠ " + str(e.detail)})
         raise
-    n = apply_ai_ops(tl, r.get("ops") or [])
+    n, post, notes = 0, [], []
+    for o in r.get("ops") or []:
+        if o.get("op") != "studio":
+            n += apply_ai_ops(tl, [o])
+        elif o.get("cmd") in ("export", "share"):
+            post.append(o)
+        elif o.get("cmd") == "align_scenes":
+            n += apply_ai_ops(tl, align_scenes_ops(tl, [(c["start"], c["start"] + c["dur"]) for c in tl.get("clips", [])
+                                                         if c.get("type") == "lyrics"]))
+        elif o.get("cmd") == "reorder":
+            n += apply_ai_ops(tl, reorder_ops(tl, o.get("ids") or []))
+        else:
+            notes.append(str(o.get("cmd")))
     if n:
         _ai_undo_file(d).write_text(before, encoding="utf-8")
         put_timeline(job_id, tl)
     reply = (r.get("reply") or "Xong.") + (f" ({n} thay đổi)" if n else "")
+    if notes:
+        reply += f" Lệnh {', '.join(notes)} chỉ chạy trong Studio – bấm Mở Studio rồi gửi lại lệnh."
+    exp = next((o for o in post if o.get("cmd") == "export"), None)
+    share = any(o.get("cmd") == "share" for o in post)
+    if exp:
+        opts = {k: exp[k] for k in ("height", "quality", "fps", "format", "speed", "abr", "name") if exp.get(k) not in (None, "") and not (exp.get(k) == 0 and exp.get("preset"))}
+        preset = {"tiktok": {"height": 1080, "quality": "high", "fps": 30}, "youtube": {"height": 1080, "quality": "best"},
+                  "reels": {"height": 1080, "quality": "medium", "fps": 30}, "zalo": {"height": 720, "quality": "low", "fps": 30}}
+        export_timeline(job_id, {"timeline": tl, "options": {"format": "mp4", **preset.get(exp.get("preset"), {}), **opts}})
+        reply += " Đang xuất video…"
+    if share:
+        reply += " Bấm ⋯ > 📤 Đăng lên mạng xã hội để xác nhận đăng" + (" khi xuất xong." if exp else ".")
     _chat_add(d, me, {"who": "ai", "text": "✓ " + reply})
     return {"reply": reply, "changes": n, "canUndo": _ai_undo_file(d).exists(), "chat": _chat_read(d)}
 
