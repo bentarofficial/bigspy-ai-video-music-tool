@@ -856,6 +856,9 @@ SỬA CHỮ PHỤ ĐỀ (lời):
   (máy sẽ tự research lời chuẩn trên mạng rồi đối chiếu và sửa mọi câu, giữ thời gian karaoke).
   Nếu người dùng dán sẵn lời đúng trong yêu cầu, đưa toàn bộ lời đó vào "lyrics".
 - Người dùng chỉ rõ một/vài câu cần đổi thành chữ gì -> {"op":"set_text","id":"<clip id>","text":"<chữ mới>"}
+- Người dùng nói phụ đề lệch THỜI GIAN (chạy trước/chạy sau/chậm/nhanh hơn giọng hát, lệch câu, không khớp nhịp,
+  "gen/render lại phụ đề") -> {"op":"resync_lyrics"} (máy nghe lại giọng hát, tạo lại toàn bộ thời gian phụ đề,
+  giữ kiểu chữ). KHÔNG tự dời start/dur thủ công và KHÔNG dùng fix_lyrics cho lỗi thời gian.
 Khi đổi kiểu phụ đề, áp dụng cho MỌI clip lyrics. Chỉ dùng id có trong timeline. Không tự bịa file media mới.
 Nếu yêu cầu không làm được, trả "ops": [] và giải thích trong "reply".
 
@@ -917,6 +920,10 @@ def ai_edit(job_id: str, body: dict):
             continue
         if o.get("op") == "fix_lyrics":
             r = fix_lyrics_ops(job_id, tl, str(o.get("lyrics") or ""))
+            ops += r["ops"]
+            reply = (reply + " " + r["reply"]).strip()
+        elif o.get("op") == "resync_lyrics":
+            r = resync_lyrics_ops(job_id, tl)
             ops += r["ops"]
             reply = (reply + " " + r["reply"]).strip()
         elif o.get("op") == "set_text":
@@ -1019,6 +1026,91 @@ def fix_lyrics_ops(job_id: str, tl: dict, ref_text: str = "") -> dict:
     if not n or not ops:
         return {"reply": f"Đã đối chiếu với {src}: phụ đề đã khớp, không có chữ nào cần sửa.", "ops": []}
     return {"reply": f"Đã sửa {n} chữ theo {src}.", "ops": ops}
+
+
+def _arg(args: list, flag: str, default: str = "") -> str:
+    return str(args[args.index(flag) + 1]) if flag in args and args.index(flag) + 1 < len(args) else default
+
+
+def resync_lyrics_ops(job_id: str, tl: dict) -> dict:
+    """Nghe lại giọng hát (Whisper) để tạo lại thời gian phụ đề, rồi sửa chữ theo lời chuẩn; giữ kiểu chữ."""
+    from musicvideo import audio as aud, lyrics as lyr
+    d = job_dir(job_id)
+    old = [c for c in tl.get("clips", []) if c.get("type") == "lyrics"]
+    song = next((c for c in tl.get("clips", []) if c.get("type") == "audio" and c.get("src")), None)
+    if not song or not (PUBLIC_DIR / song["src"]).is_file():
+        return {"reply": "Không tìm thấy file bài hát trong timeline để nghe lại.", "ops": []}
+    wav = d / "audio16k.wav"
+    if not (wav.exists() and wav.stat().st_size > 0):
+        aud.to_wav(PUBLIC_DIR / song["src"], wav)
+    args = read_meta(d).get("args") or []
+    ref, f = "", d / "lyrics_input.txt"
+    if f.exists():
+        ref = f.read_text(encoding="utf-8")
+    elif (d / "lyrics_reference.txt").exists():
+        ref = re.sub(r"^#.*\n", "", (d / "lyrics_reference.txt").read_text(encoding="utf-8"), count=1)
+    import contextlib, io
+    with contextlib.redirect_stdout(io.StringIO()):  # console Windows cp1252 không in được tiếng Việt
+        words = lyr.transcribe(wav, _arg(args, "--whisper-model", "small"), _arg(args, "--lang") or None,
+                               lyr.lyric_hint(ref) if f.exists() else "")
+        if ref.strip():
+            words, _ = lyr.correct_with_reference(words, ref, audio=wav)
+    shift = float(song.get("start") or 0) - float(song.get("in") or 0)
+    lines = []
+    for ln in lyr.to_lines(words):
+        ws = [dict(w, start=round(w["start"] + shift, 3), end=round(w["end"] + shift, 3)) for w in ln["words"]]
+        if ws and ws[-1]["end"] > ws[0]["start"] and ws[-1]["end"] > 0:
+            lines.append({"start": ws[0]["start"], "end": ws[-1]["end"], "words": ws})
+    if not lines:
+        return {"reply": "Nghe lại nhưng không nhận được lời nào – giữ nguyên phụ đề cũ.", "ops": []}
+    (d / "lyrics.json").write_text(json.dumps(lyr.to_lines(words), ensure_ascii=False, indent=1), encoding="utf-8")
+    base = old[0] if old else {"track": "t2", "subtitle": {}}
+    keep = {k: v for k, v in base.items() if k not in ("id", "start", "dur", "in", "name", "lines", "track")}
+    ops = [{"op": "delete", "ids": [c["id"] for c in old]}] if old else []
+    for ln in lines:
+        ops.append({"op": "add", "clip": {**keep, "track": base.get("track", "t2"), "type": "lyrics",
+                                          "start": ln["start"], "dur": round(ln["end"] - ln["start"], 3), "in": ln["start"],
+                                          "name": " ".join(w["text"] for w in ln["words"]), "lines": [ln]}})
+    scene_ops = align_scenes_ops(tl, [(ln["start"], ln["end"]) for ln in lines])
+    msg = f"Đã nghe lại giọng hát và tạo lại thời gian cho {len(lines)} câu phụ đề"
+    msg += f", co kéo {len(scene_ops)} cảnh video cho điểm chuyển cảnh rơi vào khoảng nghỉ giữa câu." if scene_ops else "."
+    return {"reply": msg, "ops": ops + scene_ops}
+
+
+def align_scenes_ops(tl: dict, lines: list[tuple[float, float]], min_len: float = 1.2) -> list[dict]:
+    """Giống alignScenesToLyrics của Editor: dời điểm nối cảnh rơi giữa câu hát ra khoảng nghỉ gần nhất."""
+    lines = sorted(lines)
+    main = next((t for t in tl.get("tracks", []) if t.get("kind") == "main"), None)
+    vs = sorted((c for c in tl.get("clips", []) if main and c.get("track") == main.get("id")), key=lambda c: c.get("start", 0))
+    if not lines or len(vs) < 2:
+        return []
+    end = vs[-1]["start"] + vs[-1]["dur"]
+    cuts = [c["start"] for c in vs[1:]]
+    gaps = []
+    for i, (a, _) in enumerate(lines):
+        lo = lines[i - 1][1] if i else 0.0
+        if a >= lo - 0.05:
+            gaps.append(min(a, max(lo, min((lo + a) / 2, a - 0.2))))
+    gaps.append(lines[-1][1] + 0.2)
+    in_line = lambda t: any(a + 0.05 < t < b - 0.05 for a, b in lines)
+    moved = 0
+    for i in [*range(len(cuts)), *reversed(range(len(cuts)))]:
+        if not in_line(cuts[i]):
+            continue
+        prev = cuts[i - 1] if i else vs[0]["start"]
+        nxt = cuts[i + 1] if i + 1 < len(cuts) else end
+        ok = sorted((g for g in gaps if g - prev >= min_len and nxt - g >= min_len), key=lambda g: abs(g - cuts[i]))
+        if ok:
+            cuts[i], moved = ok[0], moved + 1
+    if not moved:
+        return []
+    b = [vs[0]["start"], *cuts, end]
+    out = []
+    for i, c in enumerate(vs):
+        st, du = round(b[i], 3), round(max(0.1, b[i + 1] - b[i]), 3)
+        if abs(st - c["start"]) > 1e-3 or abs(du - c["dur"]) > 1e-3:
+            out.append({"op": "update", "ids": [c["id"]], "set": {"start": st, "dur": du}})
+    return out
 
 
 @app.post("/api/jobs/{job_id}/fix-lyrics")
