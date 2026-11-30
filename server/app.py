@@ -423,7 +423,10 @@ async def create_job(
         args += ["--lyrics", str(d / "lyrics_input.txt")]
 
     write_meta(d, {"id": job_id, "title": out_name.strip()[:120] or title or audio.filename, "songTitle": title, "created": time.time(), "status": "running",
-                   "exportName": _safe_name(out_name or Path(audio.filename or job_id).stem), "args": args})
+                   "exportName": _safe_name(out_name or Path(audio.filename or job_id).stem), "args": args,
+                   # nhớ file gốc + đoạn cắt: mất điện/lỗi vẫn chạy lại đúng file, đúng giây bắt đầu/kết thúc
+                   "source": {"name": audio.filename or "", "size": src.stat().st_size, "copy": str(src),
+                              "start": s if s and s > 0 else 0, "end": e if e is not None and e > (s or 0) else None}})
     spawn(job_id, d, args)
     return {"id": job_id}
 
@@ -567,9 +570,41 @@ def resume_job(job_id: str):
         with open(d / "log.txt", "a", encoding="utf-8") as log:
             log.write("\n▶ Tiếp tục từ bước đang dở (bỏ qua các bước đã xong)…\n")
         spawn(job_id, d, args)
+    elif args:  # bản sao file nhạc trong dự án bị mất -> nhờ người dùng chọn lại đúng file gốc
+        src = read_meta(d).get("source") or {}
+        raise HTTPException(409, {"needSource": True, "name": src.get("name") or Path(args[0]).name,
+                                  "start": src.get("start"), "end": src.get("end")})
     else:
         raise HTTPException(400, "Dự án tạo từ bản cũ, không lưu đủ thông tin để tiếp tục. Hãy tạo lại.")
     return {"ok": True}
+
+
+@app.post("/api/jobs/{job_id}/source")
+async def replace_source(job_id: str, audio: UploadFile = File(...)):
+    """Chọn lại file nhạc gốc cho dự án bị mất bản sao; giữ nguyên giây cắt đã lưu rồi chạy tiếp."""
+    d = job_dir(job_id)
+    if status_of(job_id, d) == "running":
+        raise HTTPException(409, "job đang chạy")
+    meta = read_meta(d)
+    args = meta.get("args")
+    if not args:
+        raise HTTPException(400, "Dự án không lưu đủ thông tin để chạy lại.")
+    dst = Path(args[0])
+    if Path(audio.filename or "").suffix.lower() != dst.suffix.lower():
+        raise HTTPException(400, f"Cần đúng loại file {dst.suffix} như lúc tạo dự án")
+    try:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        with dst.open("wb") as out:
+            while chunk := await audio.read(1 << 20):
+                out.write(chunk)
+    except OSError as exc:
+        dst.unlink(missing_ok=True)
+        _disk_full(exc)
+    size = (meta.get("source") or {}).get("size")
+    if size and dst.stat().st_size != size:
+        dst.unlink(missing_ok=True)
+        raise HTTPException(400, "File khác với file lúc tạo dự án (khác dung lượng). Hãy chọn đúng file gốc.")
+    return resume_job(job_id)
 
 
 # ---------- Editor (timeline cắt ghép) ----------

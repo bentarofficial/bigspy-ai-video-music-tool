@@ -1192,7 +1192,22 @@ async function select(id) {
   document.querySelectorAll('#detail .tab').forEach(t => t.onclick = () => { document.querySelectorAll('#detail .tab').forEach(x => x.classList.toggle('on', x === t)); document.querySelectorAll('#detail .pane').forEach(p => p.hidden = p.dataset.pane !== t.dataset.tab); });
   $('#openEditor').onclick = () => { location.href = `/editor?id=${id}`; };
   $('#stopJob').onclick = async () => { if (!confirm('Dừng dự án đang chạy?')) return; $('#stopJob').disabled = true; try { await api(`/api/jobs/${id}/stop`, {method: 'POST'}); } catch (e) { alert(e.message); } $('#stopJob').disabled = false; refresh(); };
-  $('#resumeJob').onclick = async () => { $('#resumeJob').disabled = true; try { await api(`/api/jobs/${id}/resume`, {method: 'POST'}); } catch (e) { alert(e.message); } $('#resumeJob').disabled = false; lastVideoState = null; refresh(); };
+  $('#resumeJob').onclick = async () => {
+    $('#resumeJob').disabled = true;
+    try {
+      const r = await fetch(`/api/jobs/${id}/resume`, {method: 'POST'});
+      const body = await r.json().catch(() => ({}));
+      if (r.status === 409 && body.detail && body.detail.needSource) {
+        // bản sao nhạc trong dự án bị mất: chọn lại đúng file gốc, app tự cắt lại đúng đoạn đã lưu
+        const s = body.detail, t = v => v == null ? 'hết bài' : `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`;
+        if (confirm(`Không còn file nhạc của dự án.\nHãy chọn lại file gốc: "${s.name}"\nApp sẽ tự cắt lại đoạn ${t(s.start || 0)} → ${t(s.end)} và chạy tiếp.`)) {
+          const f = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'audio/*'; i.onchange = () => res(i.files[0]); i.click(); });
+          if (f) { const fd = new FormData(); fd.append('audio', f); await api(`/api/jobs/${id}/source`, {method: 'POST', body: fd}); }
+        }
+      } else if (!r.ok) throw new Error(body.detail || r.statusText);
+    } catch (e) { alert(e.message); }
+    $('#resumeJob').disabled = false; lastVideoState = null; refresh();
+  };
   bindAI(id);
   loadJobs(); refresh();
 }
