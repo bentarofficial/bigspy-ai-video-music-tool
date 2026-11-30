@@ -23,7 +23,9 @@ const usePrefetchAhead = (pref: React.RefObject<PlayerRef | null>, props: Timeli
 		const want = (frame: number) => {
 			const t = frame / props.fps;
 			for (const c of props.clips) {
-				if ((c.type !== 'video' && c.type !== 'audio') || !c.src) continue;
+				// chỉ clip kho (clips/, đã chuẩn hoá ~10–20MB); file nhạc / video tự nhập có thể hàng trăm MB–GB
+				// -> nạp cả file vào RAM sẽ treo trình duyệt, để trình duyệt tự đọc dần
+				if (c.type !== 'video' || !c.src?.startsWith('clips/')) continue;
 				if (c.start + c.dur < t - 1 || c.start > t + AHEAD) continue;
 				const url = mediaUrl(c.src);
 				if (!loaded.current.has(url)) loaded.current.set(url, prefetch(url, {method: 'blob-url'}).free);

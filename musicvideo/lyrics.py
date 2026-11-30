@@ -75,18 +75,64 @@ def _run(model, samples, offset: float, language, cond: bool, hint: str = ""):
         # kể cả khi là lời thật -> lọc sẽ xoá nhầm lời. Chỉ bỏ các câu "ảo giác" quen thuộc.
         if HALLUCINATION.search(seg.text):
             continue
+        ws = [w for w in (seg.words or []) if w.word.strip()]
+        if _ghost(ws):
+            continue
         words = [
-            {"text": w.word.strip(), "start": round(float(w.start) + offset, 3),
+            # chữ ngân dài quá mức (thường do Whisper gộp cả khoảng nhạc trước đó) -> chỉ giữ phần cuối
+            {"text": w.word.strip(),
+             "start": round(max(float(w.start), float(w.end) - LONG_WORD) + offset, 3),
              "end": round(float(w.end) + offset, 3)}
-            for w in (seg.words or []) if w.word.strip()
+            for w in ws
         ]
-        lines.extend(split_line(words))
+        words = _drop_vocalise(words)
+        if words:
+            lines.extend(split_line(words))
     return lines, info.language
 
 
 # Câu Whisper hay "bịa" ra ở đoạn chỉ có nhạc (học từ phụ đề YouTube)
 HALLUCINATION = re.compile(r"subscribe|đăng ký kênh|ghiền mì gõ|cảm ơn các bạn đã (xem|theo dõi)|"
                            r"like và share|amara\.org|vietsub|thanks for watching", re.I)
+
+
+LONG_WORD = 4.0  # giây
+
+# Tiếng ngân / ngâm nga không lời Whisper ghi thành chữ ("Ả Ả Ả Ả…", "ơ ơ ơ", "la la la")
+VOCALISE = re.compile(r"^(a+|ả+|á+|à+|ạ+|ơ+|ờ+|ở+|o+|ô+|ồ+|u+|ư+|ừ+|ah+|oh+|uh+|hm+|mm+|la+|na+|ha+|hu+|yeah)[.,!?…~-]*$", re.I)
+
+
+def _drop_vocalise(words: list[Word], min_run: int = 3) -> list[Word]:
+    """Bỏ chuỗi >= min_run tiếng ngân liền nhau (1–2 tiếng như "oh" trong lời thật thì giữ),
+    và bỏ cả đoạn nếu nó chỉ toàn tiếng ngân ("A A")."""
+    if all(VOCALISE.match(w["text"].strip()) for w in words):
+        return []
+    out, i = [], 0
+    while i < len(words):
+        j = i
+        while j < len(words) and VOCALISE.match(words[j]["text"].strip()):
+            j += 1
+        if j - i >= min_run:
+            i = j
+            continue
+        out.extend(words[i:max(j, i + 1)])
+        i = max(j, i + 1)
+    return out
+
+
+def _ghost(ws) -> bool:
+    """Đoạn Whisper 'bịa' ở phần chỉ có nhạc (nhạc dạo cuối/giữa bài): nó lặp lại lời gợi ý / câu trước
+    với độ tin cậy từng chữ gần 0, hoặc dồn nhiều chữ vào cùng một thời điểm (chữ dài 0 giây).
+    Lời hát thật dù lẫn nhạc vẫn có độ tin cậy trung bình ~0.7–0.85."""
+    if not ws:
+        return True
+    prob = sum(float(w.probability) for w in ws) / len(ws)
+    if prob < 0.3:
+        return True
+    if any(float(w.end) - float(w.start) > LONG_WORD for w in ws) and prob < 0.6:  # chữ "kéo" qua cả đoạn nhạc
+        return True
+    zero = sum(float(w.end) - float(w.start) < 0.02 for w in ws)
+    return len(ws) >= 3 and zero >= len(ws) / 2
 
 
 def split_line(words: list[Word], max_words: int = 8, gap: float = 0.6) -> list[list[Word]]:
@@ -254,7 +300,23 @@ def correct_with_reference(recognized: list[list[Word]], ref_text: str,
     def fix(span: list[dict], depth: int = 0) -> list[dict]:
         nonlocal changed
         sm = difflib.SequenceMatcher(None, [_norm(w["text"]) for w in span], ref_n, autojunk=False)
-        ops = _anchored_opcodes(sm.get_matching_blocks(), len(span), len(ref_n))
+        blocks = [b for b in sm.get_matching_blocks() if b.size]
+        if depth:
+            # Căn lại một đoạn lệch (vd. đoạn rap khác bản lời dán): cụm trùng 1–2 chữ đứng lẻ loi giữa
+            # một vùng dài không khớp không phải neo thật -> bỏ, kẻo chèn nhầm lời dán vào chỗ khác.
+            # Cụm ngắn nằm sát các cụm trùng khác (điệp khúc hát lại, nghe sai vài chữ) thì vẫn giữ.
+            ok = [b.size >= 3 for b in blocks]  # neo chắc; cụm ngắn chỉ được nhận khi nối liền tới neo chắc
+            changed_ok = True
+            while changed_ok:
+                changed_ok = False
+                for i, b in enumerate(blocks):
+                    if ok[i]:
+                        continue
+                    if (i and ok[i - 1] and b.a - (blocks[i - 1].a + blocks[i - 1].size) <= 4) or \
+                       (i + 1 < len(blocks) and ok[i + 1] and blocks[i + 1].a - (b.a + b.size) <= 4):
+                        ok[i] = changed_ok = True
+            blocks = [b for b, k in zip(blocks, ok) if k]
+        ops = _anchored_opcodes([*blocks, (len(span), len(ref_n), 0)], len(span), len(ref_n))
         out: list[dict] = []
         for k, (tag, j1, j2, i1, i2) in enumerate(ops):
             part = span[j1:j2]
@@ -267,6 +329,9 @@ def correct_with_reference(recognized: list[list[Word]], ref_text: str,
             bounded = 0 < k < len(ops) - 1 and ops[k - 1][0] == "equal" and ops[k + 1][0] == "equal"
             n_rec, n_ref = j2 - j1, i2 - i1
             small = max(n_rec, n_ref) <= max_fix and (min(n_rec, n_ref) == 0 or max(n_rec, n_ref) <= 2 * min(n_rec, n_ref))
+            # Cụm vắt qua một quãng không hát (nhạc dạo): chia đều thời gian sẽ tạo dòng phụ đề dài hàng chục giây
+            if any(part[x + 1]["start"] - part[x]["end"] > 2.0 for x in range(len(part) - 1)):
+                small = False
             if bounded and small and tag == "replace":
                 a, b = part[0]["start"], part[-1]["end"]
                 for x, t in enumerate(ref[i1:i2]):
@@ -294,8 +359,11 @@ def correct_with_reference(recognized: list[list[Word]], ref_text: str,
             elif bounded and small and tag == "delete":
                 changed += n_rec  # Whisper nghe thừa chữ (lặp/ảo giác) -> bỏ
             elif tag == "replace" and 0 < n_rec <= 4 and (
-                    (k == len(ops) - 1 and k > 0 and ops[k - 1][0] == "equal") or
-                    (k == 0 and len(ops) > 1 and ops[1][0] == "equal")):
+                    (k == len(ops) - 1 and k > 0 and ops[k - 1][0] == "equal"
+                     and part[0]["start"] - span[j1 - 1]["end"] <= 2.0) or
+                    (k == 0 and len(ops) > 1 and ops[1][0] == "equal"
+                     and span[j2]["start"] - part[-1]["end"] <= 2.0)):
+                # (chỉ khi cụm nằm sát đoạn khớp: cách xa vài giây thường là câu hát lặp lại, không phải phần nối)
                 # Mép đầu/cuối clip, cạnh một đoạn khớp: lấy đúng n_rec chữ liền kề trong lời chuẩn, thay 1-1
                 s0 = i1 if k > 0 else max(i2 - n_rec, i1)
                 seg = ref[s0:s0 + n_rec] if k > 0 else ref[s0:i2]

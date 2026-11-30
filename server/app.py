@@ -46,6 +46,9 @@ def _disk_full(exc: OSError) -> None:
 def _cleanup_update_leftovers():
     from server import updater
     updater.cleanup_old()
+    # bản đóng gói / hồ sơ Chrome Remotion bỏ lại sau các lần render lỗi hoặc bị dừng (có thể tới hàng chục GB)
+    from musicvideo import render_tmp
+    render_tmp.clean_leftovers(TEMP_DIR, older_than=0)
 
 STATIC = Path(__file__).parent / "static"
 PUBLIC_DIR.mkdir(parents=True, exist_ok=True)
@@ -1324,6 +1327,11 @@ def export_timeline(job_id: str, body: dict):
     while out.exists():
         out, n = EXPORTS / f"{base} ({n}){ext}", n + 1
 
+    from musicvideo import render_tmp
+    render_tmp.clean_leftovers(TEMP_DIR)
+    if shutil.disk_usage(TEMP_DIR).free < 2 << 30:
+        raise HTTPException(507, f"Ổ chứa dữ liệu app ({TEMP_DIR.anchor}) còn dưới 2 GB trống, render sẽ lỗi giữa chừng. "
+                                 "Hãy giải phóng dung lượng hoặc đặt AI_MUSIC_VIDEO_DATA_DIR trong file .env sang ổ khác.")
     log = open(d / "log.txt", "a", encoding="utf-8")
     log.write(f"\n===== {time.strftime('%H:%M:%S')} Xuất video từ Editor -> {out.name} =====\n")
     log.flush()

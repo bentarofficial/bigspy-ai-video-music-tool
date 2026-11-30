@@ -28,14 +28,20 @@ def slugify(name: str) -> str:
 
 
 def render(props_path: Path, out: Path) -> None:
+    from musicvideo import render_tmp
     print(f"▶ Render bằng Remotion -> {out}")
-    base = f'npx remotion render src/index.ts MusicVideo "{out}" --props="{props_path}" --public-dir="{PUBLIC_DIR}" --timeout=120000'
+    render_tmp.clean_leftovers(Path(os.environ.get("TEMP") or CACHE_DIR / "tmp"))
+    # chỉ đưa file dự án này dùng (không chép cả kho clip vài GB vào thư mục tạm mỗi lần render)
+    pub = render_tmp.minimal_public(PUBLIC_DIR, props_path.parent / "render-public",
+                                    json.loads(props_path.read_text(encoding="utf-8")))
+    base = f'npx remotion render src/index.ts MusicVideo "{out}" --props="{props_path}" --public-dir="{pub}" --timeout=120000'
     # Remotion đôi khi lỗi ngẫu nhiên 'No frame found at position' dù clip vẫn tốt
     # -> thử lại; lần sau giảm số luồng để bộ đọc frame ổn định hơn.
     attempts = [base, base + " --concurrency=2", base + " --concurrency=1"]
     for i, cmd in enumerate(attempts):
         r = subprocess.run(cmd, cwd=REMOTION_DIR, shell=True)
         if r.returncode == 0:
+            shutil.rmtree(pub, ignore_errors=True)
             return
         if i < len(attempts) - 1:
             print(f"  ⚠ Render lỗi, thử lại lần {i + 2} (ít luồng hơn)…", flush=True)
