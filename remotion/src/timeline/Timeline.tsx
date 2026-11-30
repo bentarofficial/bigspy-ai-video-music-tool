@@ -73,7 +73,7 @@ const Visual: React.FC<{c: Clip; frames: number; muted: boolean}> = ({c, frames,
 		media = <Img src={src} style={style} delayRenderTimeoutInMilliseconds={120000} delayRenderRetries={2} />;
 	} else {
 		const v = (
-			<Vid src={src} startFrom={startFrom} playbackRate={speed} volume={vol} muted={vol === 0} style={style} pauseWhenBuffering />
+			<Vid src={src} startFrom={startFrom} playbackRate={speed} volume={vol} muted={vol === 0} style={style} />
 		);
 		// clip dài hơn phần còn lại của file nguồn -> lặp lại
 		const avail = c.srcDur ? Math.floor(((c.srcDur - (c.in ?? 0)) / speed) * fps) - 1 : 0;
@@ -86,7 +86,7 @@ const Visual: React.FC<{c: Clip; frames: number; muted: boolean}> = ({c, frames,
 				{c.type === 'image' ? (
 					<Img src={src} style={{...style, objectFit: 'cover'}} delayRenderTimeoutInMilliseconds={120000} delayRenderRetries={2} />
 				) : (
-					<Vid src={src} startFrom={startFrom} playbackRate={speed} muted style={{...style, objectFit: 'cover'}} pauseWhenBuffering />
+					<Vid src={src} startFrom={startFrom} playbackRate={speed} muted style={{...style, objectFit: 'cover'}} />
 				)}
 			</AbsoluteFill>
 		) : null;
