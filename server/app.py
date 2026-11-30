@@ -1,4 +1,5 @@
 """Web server localhost: tải nhạc lên, theo dõi tiến trình, chỉnh phụ đề/tiêu đề, render lại."""
+import asyncio
 import json
 import os
 import re
@@ -307,6 +308,27 @@ async def cut_audio(audio: UploadFile = File(...), start: float = Form(0.0), end
 
     label = f" ({fmt(start)}-{fmt(end)})" if end > start else ""
     return FileResponse(dst, filename=f"{Path(name).stem}{label}{ext}",
+                        background=BackgroundTask(shutil.rmtree, tmp, ignore_errors=True))
+
+
+# ---------- bản nghe thử nhẹ cho sóng âm: bài dài (vd 2 tiếng) giải mã trong trình duyệt bị hết RAM ----------
+@app.post("/api/preview-audio")
+async def preview_audio(audio: UploadFile = File(...), rate: int = Form(8000)):
+    from starlette.background import BackgroundTask
+    from musicvideo.audio import FFMPEG
+
+    rate = max(3000, min(48000, rate))
+    tmp = Path(tempfile.mkdtemp(prefix="wave-"))
+    src, dst = tmp / ("src" + (Path(audio.filename or "").suffix.lower() or ".bin")), tmp / "wave.wav"
+    with open(src, "wb") as fh:
+        shutil.copyfileobj(audio.file, fh, 1 << 20)
+    r = await asyncio.to_thread(subprocess.run, [FFMPEG, "-y", "-loglevel", "error", "-i", str(src), "-vn",
+                                "-ac", "1", "-ar", str(rate), "-c:a", "pcm_s16le", str(dst)],
+                                capture_output=True, text=True)
+    if r.returncode or not dst.exists():
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise HTTPException(500, "không đọc được nhạc: " + (r.stderr or "")[-300:])
+    return FileResponse(dst, media_type="audio/wav",
                         background=BackgroundTask(shutil.rmtree, tmp, ignore_errors=True))
 
 
