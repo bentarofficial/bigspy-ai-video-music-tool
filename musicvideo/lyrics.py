@@ -139,7 +139,8 @@ def split_line(words: list[Word], max_words: int = 8, gap: float = 0.6) -> list[
     """Chặt đoạn dài thành dòng phụ đề ngắn: ngắt ở dấu câu, chỗ ngừng hát, hoặc khi quá dài."""
     out, cur = [], []
     for i, w in enumerate(words):
-        if cur and (w["start"] - cur[-1]["end"] > gap or len(cur) >= max_words):
+        if cur and (w["start"] - cur[-1]["end"] > gap or len(cur) >= max_words
+                    or (_starts_sentence(w, cur[-1]) and len(cur) >= 2)):
             out.append(cur)
             cur = []
         cur.append(w)
@@ -147,11 +148,19 @@ def split_line(words: list[Word], max_words: int = 8, gap: float = 0.6) -> list[
             out.append(cur)
             cur = []
     if cur:
-        if out and len(cur) <= 2 and len(out[-1]) + len(cur) <= max_words + 2:
-            out[-1].extend(cur)  # tránh dòng mồ côi 1–2 chữ
+        if out and len(cur) <= 2 and len(out[-1]) + len(cur) <= max_words + 2 and not _starts_sentence(cur[0], out[-1][-1]):
+            out[-1].extend(cur)  # tránh dòng mồ côi 1–2 chữ (trừ khi đó là đầu câu sau)
         else:
             out.append(cur)
     return out
+
+
+def _starts_sentence(w: Word, prev: Word | None) -> bool:
+    """Whisper viết hoa chữ đầu câu: chữ hoa giữa dòng (không sau dấu câu) = câu hát mới bắt đầu."""
+    t = w["text"].strip()
+    if not t or not t[0].isupper() or t.isupper() and len(t) > 1:  # "OK", "TV"... không tính
+        return False
+    return prev is None or prev["text"][-1:] not in ",;:-"
 
 
 def _norm(token: str) -> str:
@@ -456,7 +465,14 @@ def _break_by_reference(words: list[dict], ref_li: list[int], env=None, max_word
         r = w.pop("ref", None)
         w.pop("line", None)
         li = ref_li[r] if r is not None else cur_li
-        if not groups or (li is not None and li != cur_li):
+        prev = groups[-1][-1] if groups and groups[-1] else None
+        if r is None and prev is not None and _starts_sentence(w, prev):
+            # chữ không khớp lời chuẩn nhưng là đầu câu mới (Whisper viết hoa) -> đừng nối vào đuôi câu trước
+            groups.append([])
+            li = cur_li = None
+        elif groups and cur_li is None and r is not None and w["start"] - prev["end"] < 0.6:
+            pass  # câu vừa mở bằng chữ không khớp (vd. "Một") -> chữ khớp hát liền sau thuộc cùng câu
+        elif not groups or (li is not None and li != cur_li):
             groups.append([])
         groups[-1].append(w)
         if li is not None:
