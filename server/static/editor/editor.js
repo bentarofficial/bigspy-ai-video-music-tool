@@ -282,6 +282,43 @@ function duplicateSel() {
   sel = nsel; commit();
 }
 
+/* ---------- sao chép / dán (Ctrl+C / Ctrl+V) ---------- */
+let clipboard = [];
+function copySel() {
+  const src = TL.clips.filter((c) => sel.has(c.id)).sort((a, b) => a.start - b.start);
+  if (!src.length) return toast('Chọn clip để sao chép');
+  clipboard = JSON.parse(JSON.stringify(src));
+  toast(`Đã sao chép ${src.length} clip – đặt đầu phát vào chỗ cần dán rồi bấm Ctrl+V`);
+}
+/** Dán tại đầu phát, cùng track với bản gốc. Nếu chồng lên clip bên cạnh thì tự lọt vào khoảng trống:
+ *  bắt đầu sau clip phía trước, cắt ngắn để không đè clip phía sau (câu lời co chữ karaoke theo khung). */
+function pasteAt(t = T) {
+  if (!clipboard.length) return toast('Chưa sao chép clip nào (chọn clip rồi Ctrl+C)');
+  const t0 = clipboard[0].start, nsel = new Set();
+  let trimmed = 0;
+  for (const c0 of clipboard) {
+    const b = JSON.parse(JSON.stringify(c0)); b.id = uid(); delete b.group;
+    let tr = track(b.track); if (!tr || tr.locked) tr = freeTrack(b.type, t, t + b.dur); b.track = tr.id;
+    let s = q(t + (c0.start - t0));
+    const others = TL.clips.filter((x) => x.track === b.track && !nsel.has(x.id));
+    const prev = others.filter((x) => x.start < s && x.start + x.dur > s).sort((a, b2) => b2.start - a.start)[0];
+    if (prev) s = q(prev.start + prev.dur);
+    const next = others.filter((x) => x.start >= s - 1e-4).sort((a, b2) => a.start - b2.start)[0];
+    let d = b.dur;
+    if (next && s + d > next.start) { d = q(next.start - s); trimmed++; }
+    if (d < 0.1) { b.track = freeTrack(b.type, s, s + b.dur).id; d = b.dur; }
+    if (b.type === 'lyrics') {   // dời chữ karaoke theo vị trí mới
+      const shift = s - b.start;
+      for (const l of b.lines || []) { l.start = r2(l.start + shift); l.end = r2(l.end + shift); for (const w of l.words || []) { w.start = r2(w.start + shift); w.end = r2(w.end + shift); } }
+      b.in = r2((b.in ?? b.start) + shift);
+    }
+    b.start = s; b.dur = d;
+    TL.clips.push(b); nsel.add(b.id);
+  }
+  sel = nsel; commit();
+  toast(trimmed ? `Đã dán – ${trimmed} clip được cắt ngắn cho vừa khoảng trống trước clip kế tiếp` : 'Đã dán tại đầu phát');
+}
+
 /* ---------- kéo / cắt mép / hút dính ---------- */
 function snapPoints(ignore) {
   const pts = [0, T];
@@ -408,12 +445,19 @@ function bindTimeline() {
     startClipDrag(e, c, e.target.dataset.h);
   });
   lanes.addEventListener('contextmenu', (e) => {
-    const el = e.target.closest('.clip'); if (!el) return;
+    const el = e.target.closest('.clip');
+    if (!el) {   // chuột phải vùng trống: dán tại đúng chỗ bấm
+      if (!clipboard.length) return; e.preventDefault();
+      const at = timeAtX(e.clientX);
+      return ctxMenu(e.clientX, e.clientY, [['📥 Dán tại đây', 'Ctrl+V', () => { seek(at); pasteAt(at); }]]);
+    }
     e.preventDefault();
     if (!sel.has(el.dataset.id)) { sel = new Set([el.dataset.id]); renderTimeline(); renderProps(); }
     ctxMenu(e.clientX, e.clientY, [
       ['✂ Tách tại đầu phát', 'S', () => splitAt()],
       ['⧉ Nhân bản', 'Ctrl+D', duplicateSel],
+      ['📋 Sao chép', 'Ctrl+C', copySel],
+      ...(clipboard.length ? [['📥 Dán tại đầu phát', 'Ctrl+V', () => pasteAt()]] : []),
       ['⇤ Đưa về đầu phát', '', () => { for (const c of TL.clips) if (sel.has(c.id)) c.start = T; commit(); }],
       ...(clip(el.dataset.id).type === 'video' ? [['♪⇣ Tách âm thanh', '', detachAudio]] : []),
       ['⇄ Chuyển cảnh…', '', () => showTab('trans')],
@@ -1391,7 +1435,7 @@ async function exportVideo(opts) {
   setTimeout(poll, 1500);
 }
 function showHelp() {
-  const k = [['Space', 'Phát / dừng'], ['S hoặc Ctrl+B', 'Tách clip tại đầu phát'], ['Delete / Backspace', 'Xoá clip đã chọn'], ['Shift+Delete', 'Xoá và dồn clip phía sau'], ['Ctrl+D', 'Nhân bản'], ['Ctrl+G / Ctrl+Shift+G', 'Nhóm / bỏ nhóm'], ['Ctrl+Z / Ctrl+Y', 'Hoàn tác / Làm lại'],
+  const k = [['Space', 'Phát / dừng'], ['S hoặc Ctrl+B', 'Tách clip tại đầu phát'], ['Delete / Backspace', 'Xoá clip đã chọn'], ['Shift+Delete', 'Xoá và dồn clip phía sau'], ['Ctrl+C / Ctrl+X / Ctrl+V', 'Sao chép / cắt / dán clip tại đầu phát (tự lọt vào khoảng trống)'], ['Ctrl+D', 'Nhân bản'], ['Ctrl+G / Ctrl+Shift+G', 'Nhóm / bỏ nhóm'], ['Ctrl+Z / Ctrl+Y', 'Hoàn tác / Làm lại'],
     ['Ctrl+A', 'Chọn tất cả'], ['Esc', 'Bỏ chọn'], ['← / →', 'Lùi / tới 1 khung (Shift: 1 giây)'], ['Home / End', 'Về đầu / cuối'], ['+ / −', 'Phóng to / thu nhỏ timeline'],
     ['Ctrl + lăn chuột', 'Zoom timeline'], ['N', 'Bật/tắt hút dính'], ['Ctrl/Shift + nhấp', 'Chọn nhiều clip'], ['Kéo trên vùng trống', 'Khoanh chọn nhiều clip'], ['Chuột phải', 'Menu clip / track']];
   modal(`<h3>⌨ Phím tắt</h3><table>${k.map(([a, b]) => `<tr><td><kbd>${a}</kbd></td><td>${b}</td></tr>`).join('')}</table><div class="btnrow" style="margin-top:12px"><button class="ghost" onclick="document.getElementById('modal').hidden=true">Đóng</button></div>`);
@@ -1407,6 +1451,9 @@ function bindKeys() {
     else if (ctrl && k.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
     else if (ctrl && (k.toLowerCase() === 'y' || (k.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); redo(); }
     else if (ctrl && k.toLowerCase() === 'b' || (!ctrl && k.toLowerCase() === 's')) { e.preventDefault(); splitAt(); }
+    else if (ctrl && k.toLowerCase() === 'c') { e.preventDefault(); copySel(); }
+    else if (ctrl && k.toLowerCase() === 'x') { e.preventDefault(); copySel(); deleteSel(false); }
+    else if (ctrl && k.toLowerCase() === 'v') { e.preventDefault(); pasteAt(); }
     else if (ctrl && k.toLowerCase() === 'd') { e.preventDefault(); duplicateSel(); }
     else if (ctrl && k.toLowerCase() === 'g') { e.preventDefault(); e.shiftKey ? ungroupSel() : groupSel(); }
     else if (ctrl && k.toLowerCase() === 'a') { e.preventDefault(); sel = new Set(TL.clips.map((c) => c.id)); renderTimeline(); renderProps(); }
