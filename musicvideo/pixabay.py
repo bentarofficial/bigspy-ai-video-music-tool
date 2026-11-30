@@ -217,7 +217,7 @@ def normalize(src: Path, dst: Path, max_side: int = 1920, fps: int = 30) -> Path
     subprocess.run(
         [FFMPEG, "-y", "-loglevel", "error", "-i", str(src), "-an",
          "-vf", f"{scale},fps={fps},format=yuv420p",
-         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", str(fps),
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", str(fps), "-bf", "0",  # không B-frame: Remotion tua/đọc frame nhanh & ổn định hơn
          "-movflags", "+faststart", str(tmp)],
         check=True,
     )

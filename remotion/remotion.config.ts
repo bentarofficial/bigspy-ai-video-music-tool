@@ -6,3 +6,5 @@ Config.setConcurrency(Math.max(1, Math.round(os.cpus().length * 0.75)));
 Config.setVideoImageFormat('jpeg');
 Config.setJpegQuality(90);
 Config.setX264Preset('veryfast');
+// Chrome vẽ bằng GPU (ANGLE/Direct3D) thay vì phần mềm: hiệu ứng mờ, Ken Burns, chuyển cảnh nhanh hơn ~20%
+Config.setChromiumOpenGlRenderer('angle');

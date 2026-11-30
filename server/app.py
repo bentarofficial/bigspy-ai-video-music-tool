@@ -377,7 +377,8 @@ async def create_job(
 
     args = [str(src), "--job", job_id, "--orientation", orientation, "--subtitle-mode", subtitle_mode,
             "--title-animation", title_animation, "--title-color", title_color,
-            "--whisper-model", whisper_model, "--scene-length", str(scene_length), "--render"]
+            "--whisper-model", whisper_model, "--scene-length", str(scene_length)]
+    # Không render ngay: người dùng xem/sửa trong Studio rồi mới bấm "Xuất video" -> chỉ render 1 lần
     font_ok = lambda f: re.fullmatch(r"[A-Za-z0-9 ,\-]{1,80}", f)
     if font_ok(title_font): args += ["--title-font", title_font]
     if font_ok(sub_font): args += ["--sub-font", sub_font]
@@ -561,11 +562,12 @@ def resume_job(job_id: str):
     if status_of(job_id, d) == "running":
         raise HTTPException(409, "job đang chạy")
     args = read_meta(d).get("args")
-    if (d / "props.json").exists():  # đã chuẩn bị xong mọi thứ, chỉ còn bước render
+    args = [a for a in (args or []) if a != "--render"]  # dự án cũ: không render tự động nữa
+    if (d / "props.json").exists():  # đã chuẩn bị xong -> mở Studio xem rồi bấm Xuất video
         restore_clips(_props_srcs(d))
-        with open(d / "log.txt", "a", encoding="utf-8") as log:
-            log.write("\n▶ Tiếp tục: các bước trước đã xong, chỉ render lại.\n")
-        spawn(job_id, d, ["--render-only", str(d / "props.json")])
+        meta = read_meta(d)
+        meta["status"] = "done"
+        write_meta(d, meta)
     elif args and Path(args[0]).exists():
         with open(d / "log.txt", "a", encoding="utf-8") as log:
             log.write("\n▶ Tiếp tục từ bước đang dở (bỏ qua các bước đã xong)…\n")
@@ -1326,7 +1328,11 @@ def export_timeline(job_id: str, body: dict):
     log.write(f"\n===== {time.strftime('%H:%M:%S')} Xuất video từ Editor -> {out.name} =====\n")
     log.flush()
     tmp = d / f"export.rendering{ext}"
-    cmd = f'npx remotion render src/index.ts Timeline "{tmp}" --props="{d / "timeline.render.json"}" --public-dir="{_render_public(d, tl)}" {" ".join(flags)}'
+    r = f'npx remotion render src/index.ts Timeline "{tmp}" --props="{d / "timeline.render.json"}" --public-dir="{_render_public(d, tl)}" {" ".join(flags)}'
+    # Remotion đôi khi lỗi ngẫu nhiên 'No frame found at position' (thường ngay ở vài chục khung đầu) dù clip vẫn tốt
+    # -> tự thử lại: lần 2 giữ nguyên số luồng, lần 3 giảm luồng cho bộ đọc frame ổn định hơn.
+    retry = "echo. & echo [!] Render loi, tu thu lai..."  # ASCII: cmd.exe ghi log bằng code page hệ thống
+    cmd = f'({r} || ({retry} & {r}) || ({retry} & {r} --concurrency=2))'
     cmd += f' && move /Y "{tmp}" "{out}" && rmdir /S /Q "{d / "render-public"}"'
 
     if codec == "h264":  # bản H.264 cũng làm video chính của dự án (trang chủ xem/tải được)

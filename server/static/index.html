@@ -1242,7 +1242,7 @@ async function refresh() {
   const state = j.status + j.hasVideo;
   if (state !== lastVideoState) {
     lastVideoState = state;
-    $('#vid').innerHTML = j.hasVideo && j.status !== 'running' ? `<video controls src="/api/jobs/${id}/video?t=${Date.now()}"></video>` : `<div class="vempty">${j.status === 'running' ? '<div class="spin"></div>Đang xử lý… nhận lời, tải clip và render có thể mất vài phút' : '🎬 Chưa có video'}</div>`;
+    $('#vid').innerHTML = j.hasVideo && j.status !== 'running' ? `<video controls src="/api/jobs/${id}/video?t=${Date.now()}"></video>` : `<div class="vempty">${j.status === 'running' ? '<div class="spin"></div>Đang chuẩn bị… nhận lời, tải clip có thể mất vài phút' : j.hasProps || j.hasTimeline ? `✅ Đã chuẩn bị xong. Mở Studio để xem và chỉnh, thấy ổn thì bấm <b>Xuất video</b>.<br><br><button type="button" onclick="location.href='/editor?id=${id}'">✂ Mở Studio</button>` : '🎬 Chưa có video'}</div>`;
     $('#dl').href = `/api/jobs/${id}/video`; $('#dl').hidden = !j.hasVideo;
   }
   const running = j.status === 'running';
