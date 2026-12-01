@@ -80,6 +80,7 @@ export const TextClip: React.FC<{c: Clip; frames: number}> = ({c, frames}) => {
 					<div
 						style={{
 							marginTop: t.fontSize * 0.25,
+							...(t.subFontFamily ? {fontFamily: t.subFontFamily} : {}),
 							fontSize: t.fontSize * 0.38,
 							fontWeight: 700,
 							letterSpacing: t.fontSize * 0.04,

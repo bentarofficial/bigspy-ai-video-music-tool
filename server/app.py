@@ -341,7 +341,7 @@ async def create_job(
     audio: UploadFile = File(...),
     title: str = Form(""), subtext: str = Form(""), lyrics: str = Form(""), out_name: str = Form(""),
     lang: str = Form(""), orientation: str = Form("portrait"), subtitle_mode: str = Form("karaoke"),
-    title_animation: str = Form("zoom"), title_color: str = Form("#ffffff"), title_font: str = Form(""), sub_font: str = Form(""),
+    title_animation: str = Form("zoom"), title_color: str = Form("#ffffff"), title_font: str = Form(""), subtext_font: str = Form(""), sub_font: str = Form(""),
     sub_color: str = Form("#ffffff"), sub_highlight: str = Form("#ffd23f"),
     sub_stroke: str = Form("#000000"), sub_stroke_width: float = Form(6), sub_size: float = Form(6.5),
     sub_position: str = Form("bottom"), layout: str = Form("classic"), title_pos: str = Form("center"), title_show: str = Form("intro"), title_size: str = Form("large"), sub_upper: str = Form("0"), sub_lookahead: int = Form(2),
@@ -384,6 +384,7 @@ async def create_job(
     # Không render ngay: người dùng xem/sửa trong Studio rồi mới bấm "Xuất video" -> chỉ render 1 lần
     font_ok = lambda f: re.fullmatch(r"[A-Za-z0-9 ,\-]{1,80}", f)
     if font_ok(title_font): args += ["--title-font", title_font]
+    if font_ok(subtext_font): args += ["--subtext-font", subtext_font]
     if font_ok(sub_font): args += ["--sub-font", sub_font]
     if re.fullmatch(r"#[0-9a-fA-F]{6}", sub_color): args += ["--sub-color", sub_color]
     if re.fullmatch(r"#[0-9a-fA-F]{6}", sub_highlight): args += ["--sub-highlight", sub_highlight]

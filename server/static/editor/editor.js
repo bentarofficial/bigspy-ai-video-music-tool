@@ -17,6 +17,7 @@ let pps = 60;                // pixel / giây
 let snapOn = true;
 let rippleOn = false;
 let safeOn = false;
+let gridOn = (() => { try { return localStorage.getItem('ed.grid') === '1'; } catch { return false; } })();   // lưới toạ độ 10%
 let sel = new Set();
 const hist = [], fut = [];
 let lastSnap = '';
@@ -722,6 +723,7 @@ function renderProps() {
     const tx = cs.filter((c) => c.type === 'text'), ly = cs.filter((c) => c.type === 'lyrics');
     if (tx.length) box.innerHTML += groupHTML(`Chữ – áp dụng cho ${tx.length} khối chữ`, [
       field('Phông', 'title.fontFamily', 'select', {opts: FONTS.map((f) => [f, f.split(',')[0]])}),
+      field('Phông dòng phụ', 'title.subFontFamily', 'select', {def: '', opts: [['', 'Giống phông chữ chính'], ...FONTS.map((f) => [f, f.split(',')[0]])]}),
       field('Cỡ chữ', 'title.fontSize', 'range', {min: 12, max: 400, step: 1}),
       field('Màu chữ', 'title.color', 'color'), field('Màu nhấn', 'title.accentColor', 'color'),
       field('Màu viền', 'title.strokeColor', 'color', {def: '#000000'}), field('Độ dày viền', 'title.strokeWidth', 'range', {min: 0, max: 30, step: 1, def: 0}),
@@ -776,6 +778,7 @@ function renderProps() {
     h += groupHTML('Chữ', [
       field('Nội dung', 'title.text', 'textarea'), field('Dòng phụ', 'title.subtext', 'text'),
       field('Phông', 'title.fontFamily', 'select', {opts: FONTS.map((f) => [f, f.split(',')[0]])}),
+      field('Phông dòng phụ', 'title.subFontFamily', 'select', {def: '', opts: [['', 'Giống phông chữ chính'], ...FONTS.map((f) => [f, f.split(',')[0]])]}),
       field('Cỡ chữ', 'title.fontSize', 'range', {min: 12, max: 400, step: 1}),
       field('Màu chữ', 'title.color', 'color'), field('Màu nhấn', 'title.accentColor', 'color'),
       field('Căn lề', 'title.align', 'select', {def: 'center', opts: [['left', 'Trái'], ['center', 'Giữa'], ['right', 'Phải']]}),
@@ -1604,6 +1607,8 @@ function boxOf(c) {
   const s = c.scale ?? 1;
   return {cx: (c.x ?? 50) / 100 * W, cy: (c.y ?? 50) / 100 * H, w: w * s, h: h * s};
 }
+let dragging = false;   // đang kéo trong khung xem: hiện toạ độ, nhả chuột thì ẩn
+const fmtP = (v) => (Math.round(v * 10) / 10).toString();
 function drawOverlay() {
   const o = $('#ovl'); if (!o || !TL) return;
   const r = compRect();
@@ -1613,10 +1618,13 @@ function drawOverlay() {
     const portrait = TL.height > TL.width;
     h += `<div class="safe">${portrait ? '<div style="left:0;right:0;top:0;height:11%"></div><div style="left:0;right:0;bottom:0;height:22%"></div><div style="right:0;top:11%;bottom:22%;width:14%"></div>' : '<div style="left:0;right:0;top:0;height:6%"></div><div style="left:0;right:0;bottom:0;height:12%"></div>'}</div>`;
   }
+  if (gridOn || guides) {   // lưới mỗi 10% + nhãn toạ độ ở mép (hiện luôn khi đang kéo)
+    for (let v = 10; v < 100; v += 10) h += `<div class="grid gv" style="left:${v}%"><b>${v}</b></div><div class="grid gh" style="top:${v}%"><b>${v}</b></div>`;
+  }
   const c = sel.size === 1 && clip([...sel][0]);
   if (c && (c.type === 'text' || c.type === 'video' || c.type === 'image' || c.type === 'cover') && activeAt(c) && !track(c.track).locked) {
     const b = boxOf(c);
-    h += `<div class="box" data-id="${c.id}" style="left:${(b.cx - b.w / 2) * r.k}px;top:${(b.cy - b.h / 2) * r.k}px;width:${b.w * r.k}px;height:${b.h * r.k}px;transform:rotate(${c.rotation || 0}deg)"><div class="hd" title="Kéo để phóng to / thu nhỏ"></div></div>`;
+    h += `<div class="box" data-id="${c.id}" style="left:${(b.cx - b.w / 2) * r.k}px;top:${(b.cy - b.h / 2) * r.k}px;width:${b.w * r.k}px;height:${b.h * r.k}px;transform:rotate(${c.rotation || 0}deg)"><div class="hd" title="Kéo để phóng to / thu nhỏ"></div>${dragging ? `<span class="xy">X ${fmtP(b.cx / TL.width * 100)} · Y ${fmtP(b.cy / TL.height * 100)}</span>` : ''}</div>`;
   }
   if (guides) {   // đường giữa khung + đường tại vị trí các lớp khác (để đặt lớp mới đúng chỗ cũ)
     for (const g of guides.xs) h += `<div class="guide gv${g.mid ? '' : ' ref'}${Math.abs(g.v - guides.x) < 0.05 ? ' on' : ''}" style="left:${g.v}%"></div>`;
@@ -1656,6 +1664,7 @@ function bindOverlay() {
     const o = {x: isT ? c.title.x ?? 50 : c.x ?? 50, y: isT ? c.title.y : c.y ?? (isC ? 85 : 50), s: isT ? c.title.fontSize : c.scale ?? 1, w: c.w ?? 80, h: c.h ?? 14};
     const b0 = boxOf(c), x0 = e.clientX, y0 = e.clientY;
     let moved = false, marks = null;
+    dragging = true;
     dragLoop((ev) => {
       const dx = (ev.clientX - x0) / r.k, dy = (ev.clientY - y0) / r.k;
       if (Math.abs(dx) + Math.abs(dy) > 1) moved = true;
@@ -1677,7 +1686,7 @@ function bindOverlay() {
         guides = {...gm, x: nx, y: ny};
       }
       drawOverlay(); pushPlayer();
-    }, () => { guides = null; drawOverlay(); if (moved) { $('#props')._for = null; commit(); } });
+    }, () => { guides = null; dragging = false; drawOverlay(); if (moved) { $('#props')._for = null; commit(); } });
   });
 }
 
@@ -1765,6 +1774,8 @@ function bindPhase2() {
   try { rippleOn = localStorage.getItem('ed.ripple') === '1'; } catch {}
   $('#ripple').classList.toggle('on', rippleOn);
   $('#detach').onclick = detachAudio;
+  $('#grid').classList.toggle('on', gridOn);
+  $('#grid').onclick = () => { gridOn = !gridOn; $('#grid').classList.toggle('on', gridOn); try { localStorage.setItem('ed.grid', gridOn ? '1' : '0'); } catch {} drawOverlay(); };
   $('#safe').onclick = () => { safeOn = !safeOn; $('#safe').classList.toggle('on', safeOn); drawOverlay(); };
   bindOverlay(); bindPanels();
 }

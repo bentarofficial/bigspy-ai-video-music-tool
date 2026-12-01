@@ -46,6 +46,7 @@ export const titleSchema = z.object({
 	start: z.number().min(0),
 	duration: z.number().min(0.5),
 	fontFamily: z.string(),
+	subFontFamily: z.string().optional(),
 	fontSize: z.number().min(12).max(400),
 	color: zColor(),
 	accentColor: zColor(),

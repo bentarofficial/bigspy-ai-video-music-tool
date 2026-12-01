@@ -56,6 +56,7 @@ export const TitleText: React.FC<TitleProps> = (p) => {
 					<div
 						style={{
 							marginTop: p.fontSize * 0.25,
+							...(p.subFontFamily ? {fontFamily: p.subFontFamily} : {}),
 							fontSize: p.fontSize * 0.38,
 							fontWeight: 700,
 							letterSpacing: p.fontSize * 0.04,

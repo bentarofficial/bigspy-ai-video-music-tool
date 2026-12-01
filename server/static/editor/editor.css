@@ -266,3 +266,12 @@ input[type=checkbox]{accent-color:var(--acc);width:15px;height:15px}
 #ovl .guide.gv.ref{border-left-width:1px}#ovl .guide.gh.ref{border-top-width:1px}
 #ovl .guide.ref.on{background:none;border-color:#38bdf8;box-shadow:0 0 4px #38bdf8}
 #ovl .guide.on{background:#ff3ea5;box-shadow:0 0 4px #ff3ea5}
+
+/* lưới toạ độ 10% + nhãn; ô toạ độ trên khung chọn */
+#ovl .grid{position:absolute;pointer-events:none;border:0 solid rgba(255,255,255,.16)}
+#ovl .grid.gv{top:0;bottom:0;border-left-width:1px}
+#ovl .grid.gh{left:0;right:0;border-top-width:1px}
+#ovl .grid b{position:absolute;font:600 9px/1 Inter,sans-serif;color:rgba(255,255,255,.7);text-shadow:0 0 3px #000}
+#ovl .grid.gv b{top:2px;left:2px}
+#ovl .grid.gh b{left:2px;top:2px}
+#ovl .box .xy{position:absolute;left:0;top:-20px;white-space:nowrap;font:600 11px/1 Inter,sans-serif;color:#fff;background:rgba(0,0,0,.75);padding:3px 6px;border-radius:4px;pointer-events:none}

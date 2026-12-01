@@ -104,6 +104,7 @@ def main() -> None:
     p.add_argument("--sub-position", default="bottom", choices=["bottom", "center", "top"])
     p.add_argument("--layout", default="classic", choices=list(LAYOUTS),
                    help="bố cục tên bài / dòng phụ / phụ đề (classic = như cũ)")
+    p.add_argument("--subtext-font", default="", help="phông dòng phụ (trống = giống phông tên bài)")
     p.add_argument("--title-pos", default="center", choices=["top", "center", "bottom", "hidden"], help="vị trí tên bài (layout custom)")
     p.add_argument("--title-show", default="intro", choices=["intro", "always"], help="tên bài hiện 4s đầu hay suốt video (layout custom)")
     p.add_argument("--title-size", default="large", choices=list(TITLE_SIZES), help="cỡ tên bài (layout custom)")
@@ -269,7 +270,7 @@ def main() -> None:
         "title": {
             "enabled": bool(a.title) and LAYOUTS[a.layout]["show_title"] and not (a.layout == "custom" and a.title_pos == "hidden"), "text": a.title, "subtext": a.subtitle_text,
             "start": 0.3, "duration": max(4.0, total - 0.3) if (a.title_show == "always" if a.layout == "custom" else LAYOUTS[a.layout]["title_persist"]) else 4.0,
-            "fontFamily": a.title_font, "fontSize": round(base * (TITLE_SIZES[a.title_size] if a.layout == "custom" else LAYOUTS[a.layout]["title_size"])),
+            "fontFamily": a.title_font, **({"subFontFamily": a.subtext_font} if a.subtext_font else {}), "fontSize": round(base * (TITLE_SIZES[a.title_size] if a.layout == "custom" else LAYOUTS[a.layout]["title_size"])),
             "color": a.title_color, "accentColor": "#ff4fa3", "animation": a.title_animation, "animOut": a.title_out, "y": TITLE_POS_Y.get(a.title_pos, 42) if a.layout == "custom" else LAYOUTS[a.layout]["title_y"],
         },
     }
