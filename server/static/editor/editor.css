@@ -257,3 +257,12 @@ input[type=checkbox]{accent-color:var(--acc);width:15px;height:15px}
 .cliptip{position:fixed;z-index:9999;pointer-events:none;max-width:420px;background:#111827;border:1px solid var(--line2);border-radius:8px;padding:6px 10px;box-shadow:0 6px 20px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:2px}
 .cliptip b{font-size:13px;font-weight:600;white-space:normal;line-height:1.4}
 .cliptip small{color:var(--dim);font-size:11px}
+
+/* đường căn giữa khi kéo trong khung xem: mờ khi chưa thẳng, sáng khi đã vào giữa */
+#ovl .guide{position:absolute;pointer-events:none;background:rgba(255,255,255,.28)}
+#ovl .guide.gv{top:0;bottom:0;width:1px;transform:translateX(-.5px)}
+#ovl .guide.gh{left:0;right:0;height:1px;transform:translateY(-.5px)}
+#ovl .guide.ref{background:none;border:0 dashed rgba(56,189,248,.55)}
+#ovl .guide.gv.ref{border-left-width:1px}#ovl .guide.gh.ref{border-top-width:1px}
+#ovl .guide.ref.on{background:none;border-color:#38bdf8;box-shadow:0 0 4px #38bdf8}
+#ovl .guide.on{background:#ff3ea5;box-shadow:0 0 4px #ff3ea5}

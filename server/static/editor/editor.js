@@ -1618,7 +1618,22 @@ function drawOverlay() {
     const b = boxOf(c);
     h += `<div class="box" data-id="${c.id}" style="left:${(b.cx - b.w / 2) * r.k}px;top:${(b.cy - b.h / 2) * r.k}px;width:${b.w * r.k}px;height:${b.h * r.k}px;transform:rotate(${c.rotation || 0}deg)"><div class="hd" title="Kéo để phóng to / thu nhỏ"></div></div>`;
   }
+  if (guides) {   // đường giữa khung + đường tại vị trí các lớp khác (để đặt lớp mới đúng chỗ cũ)
+    for (const g of guides.xs) h += `<div class="guide gv${g.mid ? '' : ' ref'}${Math.abs(g.v - guides.x) < 0.05 ? ' on' : ''}" style="left:${g.v}%"></div>`;
+    for (const g of guides.ys) h += `<div class="guide gh${g.mid ? '' : ' ref'}${Math.abs(g.v - guides.y) < 0.05 ? ' on' : ''}" style="top:${g.v}%"></div>`;
+  }
   if (o._h !== h) { o.innerHTML = h; o._h = h; }
+}
+let guides = null;   // khi đang kéo: {xs, ys: [{v: %, mid}], x, y: vị trí hiện tại}
+/** các mốc căn: giữa khung + tâm của mọi lớp chữ / lớp che / ảnh khác trên timeline (mọi thời điểm) */
+function guideMarks(c) {
+  const xs = [{v: 50, mid: true}], ys = [{v: 50, mid: true}];
+  const add = (a, v) => { v = Math.round(v * 10) / 10; if (!a.some((g) => Math.abs(g.v - v) < 0.3)) a.push({v}); };
+  for (const x of TL.clips) {
+    if (x.id === c.id || !(x.type === 'text' || x.type === 'cover' || x.type === 'image')) continue;
+    if (x.type === 'text') { add(xs, x.title.x ?? 50); add(ys, x.title.y); } else { add(xs, x.x ?? 50); add(ys, x.y ?? (x.type === 'cover' ? 85 : 50)); }
+  }
+  return {xs, ys};
 }
 function bindOverlay() {
   $('#stage').addEventListener('pointerdown', (e) => {
@@ -1640,7 +1655,7 @@ function bindOverlay() {
     const isC = c.type === 'cover';
     const o = {x: isT ? c.title.x ?? 50 : c.x ?? 50, y: isT ? c.title.y : c.y ?? (isC ? 85 : 50), s: isT ? c.title.fontSize : c.scale ?? 1, w: c.w ?? 80, h: c.h ?? 14};
     const b0 = boxOf(c), x0 = e.clientX, y0 = e.clientY;
-    let moved = false;
+    let moved = false, marks = null;
     dragLoop((ev) => {
       const dx = (ev.clientX - x0) / r.k, dy = (ev.clientY - y0) / r.k;
       if (Math.abs(dx) + Math.abs(dy) > 1) moved = true;
@@ -1651,12 +1666,18 @@ function bindOverlay() {
         if (isT) c.title.fontSize = Math.round(clamp(o.s * f, 8, 600)); else c.scale = Math.round(clamp(o.s * f, 0.05, 10) * 100) / 100;
       } else {
         let nx = o.x + dx / TL.width * 100, ny = o.y + dy / TL.height * 100;
-        if (snapOn) { if (Math.abs(nx - 50) < 1.2) nx = 50; if (Math.abs(ny - 50) < 1.2) ny = 50; }   // hút vào tâm
+        const gm = marks || (marks = guideMarks(c));
+        if (snapOn) {   // hút vào mốc gần nhất (giữa khung hoặc vị trí lớp khác)
+          const near = (a, v) => a.reduce((b, g) => (Math.abs(g.v - v) < Math.abs(b - v) ? g.v : b), Infinity);
+          const sx = near(gm.xs, nx), sy = near(gm.ys, ny);
+          if (Math.abs(sx - nx) < 1.2) nx = sx; if (Math.abs(sy - ny) < 1.2) ny = sy;
+        }
         nx = Math.round(nx * 10) / 10; ny = Math.round(ny * 10) / 10;
         if (isT) { c.title.x = nx; c.title.y = ny; } else { c.x = nx; c.y = ny; }
+        guides = {...gm, x: nx, y: ny};
       }
       drawOverlay(); pushPlayer();
-    }, () => { if (moved) { $('#props')._for = null; commit(); } });
+    }, () => { guides = null; drawOverlay(); if (moved) { $('#props')._for = null; commit(); } });
   });
 }
 
