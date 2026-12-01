@@ -376,7 +376,13 @@ label.switch small{color:var(--mute);font-size:11.5px;line-height:1.45;margin-to
           <option value="top_center">Tên bài + dòng phụ cố định phía trên · phụ đề ở giữa</option>
           <option value="title_bottom">Phụ đề ở giữa · tên bài nhỏ cố định phía dưới</option>
           <option value="lyrics_top">Phụ đề ở trên · tên bài + dòng phụ cố định phía dưới</option>
+          <option value="custom">✏️ Tự chọn – đặt riêng vị trí, thời gian, cỡ tên bài &amp; vị trí phụ đề</option>
         </select>
+        <div class="row" id="customLayout" hidden>
+          <div><label>Vị trí tên bài</label><select name="title_pos"><option value="top">Phía trên</option><option value="center" selected>Chính giữa</option><option value="bottom">Phía dưới</option><option value="hidden">Ẩn tên bài</option></select></div>
+          <div><label>Thời gian hiện</label><select name="title_show"><option value="intro" selected>4 giây đầu</option><option value="always">Suốt video</option></select></div>
+          <div><label>Cỡ tên bài</label><select name="title_size"><option value="small">Nhỏ</option><option value="medium">Vừa</option><option value="large" selected>Lớn</option></select></div>
+        </div>
         <label class="switch"><span>Tạo video có phụ đề<small>Bỏ tích: video chỉ có cảnh, không tách giọng, không nhận diện hay tìm lời bài hát (nhanh hơn nhiều)</small></span><input type="checkbox" name="with_subs" checked></label>
         <div class="needs-subs">
           <label>Lời bài hát <span style="color:var(--err)">*</span> <span style="color:var(--dim)">· bắt buộc khi có phụ đề, để phụ đề đúng lời</span></label>
@@ -734,7 +740,7 @@ drop.ondrop = e => { e.preventDefault(); file.files = e.dataTransfer.files; file
 // nhớ mọi lựa chọn phong cách / AI & xử lý: lưu vào prefs.json trên máy (giữ qua cả khi tắt app),
 // chỉ đổi khi người dùng tự sửa
 const PREF_KEYS = ['orientation', 'subtitle_mode', 'title_animation', 'title_color', 'scene_length', 'theme',
-  'color_filter', 'filter_intensity', 'title_font', 'title_out', 'sub_in', 'sub_out', 'sub_font', 'sub_color', 'sub_highlight', 'sub_stroke', 'sub_stroke_width', 'sub_size', 'sub_position', 'layout', 'sub_upper', 'sub_lookahead', 'sub_in_dur', 'sub_out_dur', 'lang', 'whisper_model', 'ai_model', 'claude_effort', 'with_subs', 'logo_name', 'logo_position', 'logo_size', 'logo_opacity'];
+  'color_filter', 'filter_intensity', 'title_font', 'title_out', 'sub_in', 'sub_out', 'sub_font', 'sub_color', 'sub_highlight', 'sub_stroke', 'sub_stroke_width', 'sub_size', 'sub_position', 'layout', 'title_pos', 'title_show', 'title_size', 'sub_upper', 'sub_lookahead', 'sub_in_dur', 'sub_out_dur', 'lang', 'whisper_model', 'ai_model', 'claude_effort', 'with_subs', 'logo_name', 'logo_position', 'logo_size', 'logo_opacity'];
 function readPrefs() {
   const o = {};
   for (const n of PREF_KEYS) { const el = $('#f')[n]; if (el) o[n] = el.type === 'checkbox' ? el.checked : el.value; }
@@ -788,7 +794,8 @@ function renderPreview() {
   box.innerHTML = `<div class="pv"><div class="pvframe" style="aspect-ratio:${RATIO[f.orientation.value] || '9/16'};${wide ? 'width:min(380px,80%)' : ''}"><div class="pvt"></div>${subs ? '<div class="pvsub"><em>Câu hát</em> mẫu sẽ hiện ở đây</div>' : ''}</div>
   <div class="pvmeta"><span>📐 ${sel('orientation')}</span><span>✨ ${sel('title_animation')}</span>${subs ? `<span>💬 ${sel('subtitle_mode')}</span>` : '<span>🔇 Không phụ đề</span>'}<span>🎨 ${sel('color_filter')}</span></div>
   <div class="muted">Xem trước bố cục · chọn dự án ở thanh bên để xem video</div></div>`;
-  const L = {classic: [42, null, 1], lyrics_center: [null, 'center'], intro_center: [42, 'center', 1], title_top: [12, 'bottom', .7],
+  document.getElementById('customLayout').hidden = f.layout.value !== 'custom';
+  const L = f.layout.value === 'custom' ? [f.title_pos.value === 'hidden' ? null : {top: 12, center: 42, bottom: 84}[f.title_pos.value], null, {small: .55, medium: .7, large: 1}[f.title_size.value]] : {classic: [42, null, 1], lyrics_center: [null, 'center'], intro_center: [42, 'center', 1], title_top: [12, 'bottom', .7],
     top_center: [12, 'center', .7], title_bottom: [86, 'center', .55], lyrics_top: [82, 'top', .7]}[f.layout.value] || [42, null, 1];
   const t = box.querySelector('.pvt'); t.style.color = f.title_color.value; t.style.fontFamily = f.title_font.value;
   const psf = box.querySelector('.pvsub'); if (psf) psf.style.fontFamily = f.sub_font.value;

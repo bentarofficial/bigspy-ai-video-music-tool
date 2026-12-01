@@ -57,7 +57,10 @@ LAYOUTS = {
     "top_center":    dict(show_title=True,  title_y=12, title_size=0.075, title_persist=True,  sub_position="center"),
     "title_bottom":  dict(show_title=True,  title_y=86, title_size=0.06,  title_persist=True,  sub_position="center"),
     "lyrics_top":    dict(show_title=True,  title_y=82, title_size=0.075, title_persist=True,  sub_position="top"),
+    "custom":        dict(show_title=True,  title_y=42, title_size=0.11,  title_persist=False, sub_position=None),  # tự chọn từng mục
 }
+TITLE_POS_Y = {"top": 12, "center": 42, "bottom": 84}
+TITLE_SIZES = {"small": 0.06, "medium": 0.075, "large": 0.11}
 
 
 def main() -> None:
@@ -101,6 +104,9 @@ def main() -> None:
     p.add_argument("--sub-position", default="bottom", choices=["bottom", "center", "top"])
     p.add_argument("--layout", default="classic", choices=list(LAYOUTS),
                    help="bố cục tên bài / dòng phụ / phụ đề (classic = như cũ)")
+    p.add_argument("--title-pos", default="center", choices=["top", "center", "bottom", "hidden"], help="vị trí tên bài (layout custom)")
+    p.add_argument("--title-show", default="intro", choices=["intro", "always"], help="tên bài hiện 4s đầu hay suốt video (layout custom)")
+    p.add_argument("--title-size", default="large", choices=list(TITLE_SIZES), help="cỡ tên bài (layout custom)")
     p.add_argument("--sub-upper", action="store_true", help="viết hoa phụ đề")
     p.add_argument("--sub-lookahead", type=int, default=2, help="số chữ hiện trước (kiểu preview)")
     p.add_argument("--sub-in-dur", type=float, default=0.3, help="thời lượng hiệu ứng vào (s)")
@@ -261,10 +267,10 @@ def main() -> None:
             "inDur": a.sub_in_dur, "outDur": a.sub_out_dur,
         },
         "title": {
-            "enabled": bool(a.title) and LAYOUTS[a.layout]["show_title"], "text": a.title, "subtext": a.subtitle_text,
-            "start": 0.3, "duration": max(4.0, total - 0.3) if LAYOUTS[a.layout]["title_persist"] else 4.0,
-            "fontFamily": a.title_font, "fontSize": round(base * LAYOUTS[a.layout]["title_size"]),
-            "color": a.title_color, "accentColor": "#ff4fa3", "animation": a.title_animation, "animOut": a.title_out, "y": LAYOUTS[a.layout]["title_y"],
+            "enabled": bool(a.title) and LAYOUTS[a.layout]["show_title"] and not (a.layout == "custom" and a.title_pos == "hidden"), "text": a.title, "subtext": a.subtitle_text,
+            "start": 0.3, "duration": max(4.0, total - 0.3) if (a.title_show == "always" if a.layout == "custom" else LAYOUTS[a.layout]["title_persist"]) else 4.0,
+            "fontFamily": a.title_font, "fontSize": round(base * (TITLE_SIZES[a.title_size] if a.layout == "custom" else LAYOUTS[a.layout]["title_size"])),
+            "color": a.title_color, "accentColor": "#ff4fa3", "animation": a.title_animation, "animOut": a.title_out, "y": TITLE_POS_Y.get(a.title_pos, 42) if a.layout == "custom" else LAYOUTS[a.layout]["title_y"],
         },
     }
     if a.logo and Path(a.logo).is_file():

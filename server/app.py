@@ -344,7 +344,7 @@ async def create_job(
     title_animation: str = Form("zoom"), title_color: str = Form("#ffffff"), title_font: str = Form(""), sub_font: str = Form(""),
     sub_color: str = Form("#ffffff"), sub_highlight: str = Form("#ffd23f"),
     sub_stroke: str = Form("#000000"), sub_stroke_width: float = Form(6), sub_size: float = Form(6.5),
-    sub_position: str = Form("bottom"), layout: str = Form("classic"), sub_upper: str = Form("0"), sub_lookahead: int = Form(2),
+    sub_position: str = Form("bottom"), layout: str = Form("classic"), title_pos: str = Form("center"), title_show: str = Form("intro"), title_size: str = Form("large"), sub_upper: str = Form("0"), sub_lookahead: int = Form(2),
     sub_in_dur: float = Form(0.3), sub_out_dur: float = Form(0.15),
     title_out: str = Form("fade"), sub_in: str = Form(""), sub_out: str = Form("fade"), theme: str = Form(""),
     whisper_model: str = Form("small"), no_lyrics: bool = Form(False),
@@ -393,6 +393,9 @@ async def create_job(
              "--sub-in-dur", str(max(0.1, min(2.0, sub_in_dur))), "--sub-out-dur", str(max(0.1, min(2.0, sub_out_dur)))]
     if sub_position in {"bottom", "center", "top"}: args += ["--sub-position", sub_position]
     if re.fullmatch(r"[a-z_]{1,20}", layout): args += ["--layout", layout]
+    if title_pos in {"top", "center", "bottom", "hidden"}: args += ["--title-pos", title_pos]
+    if title_show in {"intro", "always"}: args += ["--title-show", title_show]
+    if title_size in {"small", "medium", "large"}: args += ["--title-size", title_size]
     if sub_upper == "1": args += ["--sub-upper"]
     for flag, v in (("--title-out", title_out), ("--sub-in", sub_in), ("--sub-out", sub_out)):
         if re.fullmatch(r"[a-z\-]{1,20}", v): args += [flag, v]
