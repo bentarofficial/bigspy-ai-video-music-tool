@@ -12,3 +12,5 @@ edge-tts
 pillow
 vieneu
 rapidocr_onnxruntime
+python-docx
+packaging

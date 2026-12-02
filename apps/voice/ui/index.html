@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en" class="i18n-pending">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bigspy AI Voice Studio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="side">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <img src="logo.png" alt="">
+      </div>
+      <div class="brand-text"><b>Bigspy AI</b><span>Voice Studio</span></div>
+    </div>
+    <nav>
+      <button class="nav active" data-view="studio" title="Studio"><i data-i="wave"></i><span>Studio</span></button>
+      <button class="nav" data-view="voices" title="Thư viện giọng"><i data-i="users"></i><span>Giọng đọc</span></button>
+      <button class="nav" data-view="clone" title="Clone giọng"><i data-i="mic"></i><span>Clone giọng</span></button>
+      <button class="nav" data-view="history" title="Lịch sử"><i data-i="clock"></i><span>Lịch sử</span></button>
+      <span class="nav-sep"></span>
+      <button class="nav" data-view="settings" title="Cài đặt"><i data-i="gear"></i><span>Cài đặt</span></button>
+      <button class="nav" data-view="about" title="Giới thiệu"><i data-i="info"></i><span>Giới thiệu</span></button>
+    </nav>
+    <div class="side-foot">
+      <div class="stat-card">
+        <span class="muted">Đã tạo miễn phí</span>
+        <b id="stat-min">0 phút</b>
+        <span class="muted" id="stat-chars">0 ký tự</span>
+      </div>
+      <div id="model-pill" class="pill"><span class="dot"></span><span id="model-text">Đang khởi động…</span></div>
+      <div class="lang-switch" role="group" aria-label="Ngôn ngữ"><button data-lang="vi" title="Tiếng Việt">VI</button><button data-lang="en" title="English">EN</button></div>
+      <div class="ver"><span id="version"></span> · <button id="btn-check-update" class="link">Kiểm tra cập nhật</button></div>
+    </div>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <main>
+    <div id="update-bar" class="update-bar hidden">
+      <i data-i="sparkles"></i>
+      <div class="grow"><b>Đã có phiên bản mới <span id="upd-ver"></span></b><pre id="upd-notes"></pre></div>
+      <div id="upd-progress" class="progress hidden"><i></i></div>
+      <button id="btn-update" class="btn primary">Cập nhật ngay</button>
+      <button id="btn-update-later" class="btn ghost">Để sau</button>
+    </div>
+
+    <!-- ---------- STUDIO ---------- -->
+    <section id="view-studio" class="view studio">
+      <div class="editor-col">
+        <header class="topbar">
+          <input id="project-name" class="title-input" value="Dự án chưa đặt tên" aria-label="Tên dự án" spellcheck="false">
+          <div class="meta">
+            <span id="meta-chars">0 ký tự</span><span class="sep"></span>
+            <span id="meta-dur">≈ 0 giây</span><span class="sep"></span>
+            <span id="meta-wait" class="muted">—</span>
+          </div>
+          <button id="btn-generate" class="btn primary big" title="Ctrl + Enter"><i data-i="play"></i><span>Tạo giọng nói</span></button>
+          <button id="btn-stop" class="btn danger big hidden"><i data-i="stop"></i><span>Dừng</span></button>
+        </header>
+        <div id="job-bar" class="job-bar hidden"><i></i></div>
+
+        <div class="toolbar">
+          <button class="tool" id="btn-import" title="Nhập file .txt, .docx, .srt"><i data-i="file"></i>Nhập file</button>
+          <span class="tsep"></span>
+          <button class="tool" data-tag="[cười]" title="Chèn tiếng cười"><i data-i="smile"></i>Cười</button>
+          <button class="tool" data-tag="[thở dài]" title="Chèn tiếng thở dài"><i data-i="wind"></i>Thở dài</button>
+          <button class="tool" data-tag="[hắng giọng]" title="Chèn tiếng hắng giọng"><i data-i="cough"></i>Hắng giọng</button>
+          <button class="tool" id="btn-split" title="Tách đoạn tại con trỏ (tạo khoảng nghỉ)"><i data-i="split"></i>Ngắt đoạn</button>
+          <span class="grow"></span>
+          <button class="tool" id="btn-clear" title="Xoá toàn bộ"><i data-i="trash"></i>Xoá hết</button>
+        </div>
+
+        <div id="blocks" class="blocks"></div>
+        <div class="editor-hint" id="editor-hint"><kbd>Enter</kbd> tách đoạn · <kbd>Shift</kbd>+<kbd>Enter</kbd> xuống dòng · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> tạo giọng · <kbd>?</kbd> phím tắt</div>
+
+        <div id="empty" class="empty hidden">
+          <div class="empty-art"><svg viewBox="0 0 120 60"><path d="M5 30h8M18 22v16M28 12v36M38 20v20M48 6v48M58 16v28M68 24v12M78 10v40M88 18v24M98 26v8M108 30h7"/></svg></div>
+          <h2>Bắt đầu bằng một câu chuyện</h2>
+          <p class="muted">Gõ hoặc dán văn bản, nhập file, hoặc thử một mẫu bên dưới.</p>
+          <div class="samples">
+            <button class="sample" data-sample="news"><b>Bản tin</b><span>Giọng đọc tin tức rõ ràng</span></button>
+            <button class="sample" data-sample="story"><b>Kể chuyện</b><span>Chậm rãi, giàu cảm xúc</span></button>
+            <button class="sample" data-sample="ads"><b>Quảng cáo</b><span>Năng động, cuốn hút</span></button>
+          </div>
+          <button class="btn ghost" id="btn-start-blank"><i data-i="plus"></i>Bắt đầu trang trống</button>
+        </div>
+      </div>
+
+      <!-- right panel -->
+      <aside class="panel">
+        <div class="panel-sec">
+          <div class="sec-title">Giọng đọc</div>
+          <div id="current-voice" class="voice-current"></div>
+          <button id="btn-change-voice" class="btn ghost full"><i data-i="users"></i>Đổi giọng</button>
+        </div>
+
+        <div class="panel-sec">
+          <div class="sec-title">Tinh chỉnh <button id="btn-reset" class="link">Đặt lại</button></div>
+          <div class="slider" data-key="speed" data-min="0.5" data-max="2" data-step="0.05" data-fmt="x">
+            <label>Tốc độ<output></output></label><input type="range"><div class="ends"><span>Chậm</span><span>Nhanh</span></div>
+          </div>
+          <div class="slider" data-key="pitch" data-min="-6" data-max="6" data-step="1" data-fmt="st">
+            <label>Cao độ<output></output></label><input type="range"><div class="ends"><span>Trầm</span><span>Cao</span></div>
+          </div>
+          <div class="slider" data-key="temperature" data-min="0.4" data-max="1.1" data-step="0.05" data-fmt="pct" data-regen="1">
+            <label>Độ biểu cảm<output></output></label><input type="range"><div class="ends"><span>Ổn định</span><span>Giàu cảm xúc</span></div>
+          </div>
+          <div class="slider" data-key="silence" data-min="0.05" data-max="0.6" data-step="0.05" data-fmt="s" data-regen="1">
+            <label>Khoảng nghỉ<output></output></label><input type="range"><div class="ends"><span>Liền mạch</span><span>Thong thả</span></div>
+          </div>
+          <div class="slider" data-key="volume" data-min="0.5" data-max="1.5" data-step="0.05" data-fmt="vol">
+            <label>Âm lượng<output></output></label><input type="range"><div class="ends"><span>Nhỏ</span><span>Lớn</span></div>
+          </div>
+          <p class="hint" id="regen-hint"><i data-i="info"></i>Tốc độ, cao độ, âm lượng áp dụng tức thì. Biểu cảm và khoảng nghỉ cần tạo lại giọng.</p>
+        </div>
+
+        <div class="panel-sec">
+          <div class="sec-title">Xuất file</div>
+          <div class="seg" id="fmt-seg">
+            <button data-fmt="mp3">MP3</button><button data-fmt="wav">WAV</button>
+          </div>
+          <label class="switch"><input type="checkbox" id="normalize"><span></span>Chuẩn hoá âm lượng</label>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ---------- VOICES ---------- -->
+    <section id="view-voices" class="view hidden">
+      <div class="page">
+        <header class="page-head">
+          <div><h1>Thư viện giọng</h1><p class="muted">Bấm <i data-i="play" class="inline"></i> để nghe thử, bấm vào thẻ để chọn.</p></div>
+          <div class="search"><i data-i="search"></i><input id="voice-search" placeholder="Tìm giọng…" spellcheck="false"></div>
+        </header>
+        <div class="filters">
+          <div class="chips" id="f-tab">
+            <button class="chip active" data-v="all">Tất cả</button>
+            <button class="chip" data-v="fav">♥ Yêu thích</button>
+            <button class="chip" data-v="mine">Giọng của tôi</button>
+          </div>
+          <div class="chips" id="f-gender">
+            <button class="chip active" data-v="">Mọi giới tính</button>
+            <button class="chip" data-v="Nữ">Nữ</button><button class="chip" data-v="Nam">Nam</button>
+          </div>
+          <div class="chips" id="f-region">
+            <button class="chip active" data-v="">Mọi miền</button>
+            <button class="chip" data-v="Bắc">Miền Bắc</button><button class="chip" data-v="Trung">Miền Trung</button><button class="chip" data-v="Nam">Miền Nam</button>
+          </div>
+        </div>
+        <div id="voice-grid" class="voice-grid"></div>
+      </div>
+    </section>
+
+    <!-- ---------- CLONE ---------- -->
+    <section id="view-clone" class="view hidden">
+      <div class="page narrow">
+        <header class="page-head"><div><h1>Clone giọng nói</h1><p class="muted">Tạo giọng đọc riêng từ một đoạn ghi âm ngắn.</p></div></header>
+        <div class="clone-grid">
+          <div id="dropzone" class="dropzone" tabindex="0">
+            <i data-i="upload"></i>
+            <b>Bấm để chọn hoặc kéo thả file giọng mẫu vào đây</b>
+            <span class="muted">WAV, MP3, FLAC, M4A · tốt nhất 3–8 giây, một người nói, ít tạp âm</span>
+          </div>
+          <div id="sample-box" class="card sample-box hidden">
+            <div class="row"><i data-i="file"></i><b id="sample-name" class="grow ellipsis"></b><span id="sample-dur" class="tag"></span></div>
+            <audio id="sample-audio" controls></audio>
+            <p id="sample-warn" class="warn hidden"></p>
+          </div>
+          <div class="card form">
+            <label class="field"><span>Tên giọng</span><input id="clone-name" placeholder="Ví dụ: Giọng MC Lan Anh" maxlength="40"></label>
+            <label class="switch"><input type="checkbox" id="clone-denoise" checked><span></span>Tự lọc tạp âm</label>
+            <label class="check"><input type="checkbox" id="clone-consent"><span>Tôi xác nhận đây là giọng của tôi hoặc đã được chủ giọng đồng ý cho sử dụng.</span></label>
+            <button id="btn-clone" class="btn primary"><i data-i="sparkles"></i>Tạo giọng</button>
+          </div>
+          <div class="tips card">
+            <b>Mẹo để giọng clone giống nhất</b>
+            <ul>
+              <li>Thu ở phòng yên tĩnh, micro cách miệng khoảng một gang tay.</li>
+              <li>Đọc tự nhiên một câu hoàn chỉnh, đúng phong cách bạn muốn dùng.</li>
+              <li>Tránh nhạc nền, tiếng vang và nhiều người nói cùng lúc.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- HISTORY ---------- -->
+    <section id="view-history" class="view hidden">
+      <div class="page">
+        <header class="page-head">
+          <div><h1>Lịch sử</h1><p class="muted" id="hist-sub"></p></div>
+          <div class="row">
+            <div class="search"><i data-i="search"></i><input id="hist-search" placeholder="Tìm trong lịch sử…" spellcheck="false"></div>
+            <button id="btn-hist-clear" class="btn ghost"><i data-i="trash"></i>Xoá tất cả</button>
+          </div>
+        </header>
+        <div id="hist-list" class="hist-list"></div>
+      </div>
+    </section>
+
+    <!-- ---------- SETTINGS ---------- -->
+    <section id="view-settings" class="view hidden">
+      <div class="page narrow">
+        <header class="page-head"><div><h1>Cài đặt</h1><p class="muted">Mọi thiết lập chỉ lưu trên máy này.</p></div></header>
+        <div class="settings">
+          <div class="card set-row">
+            <div><b>Ngôn ngữ</b><p class="muted">Ngôn ngữ giao diện của app.</p></div>
+            <div class="seg" id="lang-seg"><button data-lang="vi">Tiếng Việt</button><button data-lang="en">English</button></div>
+          </div>
+          <div class="card set-row">
+            <div><b>Giao diện</b><p class="muted">Tối, sáng hoặc theo Windows.</p></div>
+            <div class="seg seg3" id="theme-seg"><button data-theme="dark">Tối</button><button data-theme="light">Sáng</button><button data-theme="system">Theo Windows</button></div>
+          </div>
+          <div class="card set-row">
+            <div><b>Định dạng mặc định khi tải về</b><p class="muted">Có thể đổi nhanh ở cột phải của Studio.</p></div>
+            <div class="seg" id="set-fmt"><button data-fmt="mp3">MP3</button><button data-fmt="wav">WAV</button></div>
+          </div>
+          <div class="card set-row">
+            <div><b>Tự kiểm tra bản cập nhật</b><p class="muted">Khi mở app, hỏi GitHub xem có phiên bản mới không. Không gửi dữ liệu nào của bạn.</p></div>
+            <label class="switch"><input type="checkbox" id="set-autoupdate"><span></span></label>
+          </div>
+          <div class="card set-row">
+            <div><b>Bộ nhớ đệm giọng đọc</b><p class="muted"><span id="cache-size">…</span>. Giúp nghe lại và đổi tốc độ tức thì; tự dọn file cũ hơn 30 ngày hoặc khi quá 2 GB.</p></div>
+            <button class="btn ghost" id="btn-clear-cache"><i data-i="trash"></i>Dọn ngay</button>
+          </div>
+          <div class="card set-row">
+            <div><b>Thư mục dữ liệu</b><p class="muted ellipsis" id="data-dir"></p></div>
+            <div class="row"><button class="btn ghost" data-open="outputs"><i data-i="folder"></i>File đã tạo</button><button class="btn ghost" data-open="data"><i data-i="folder"></i>Dữ liệu</button></div>
+          </div>
+          <div class="card set-row">
+            <div><b>Nhật ký lỗi</b><p class="muted">Gửi kèm file này khi báo lỗi để được hỗ trợ nhanh hơn.</p></div>
+            <button class="btn ghost" data-open="logs"><i data-i="file"></i>Mở thư mục log</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- ABOUT ---------- -->
+    <section id="view-about" class="view hidden">
+      <div class="page narrow about">
+        <div class="about-hero">
+          <img src="logo-full.png" alt="Bigspy AI" class="about-logo">
+          <div>
+            <h1>Bigspy AI Voice Studio</h1>
+            <p class="muted">Phiên bản <span id="about-ver"></span></p>
+            <p>Phòng thu giọng đọc tiếng Việt chạy ngay trên máy bạn. <b>Miễn phí · Không giới hạn · Riêng tư.</b></p>
+            <div class="row">
+              <button class="btn primary" id="btn-gh"><i data-i="open"></i>Trang GitHub</button>
+              <button class="btn ghost" id="btn-report"><i data-i="alert"></i>Báo lỗi</button>
+            </div>
+          </div>
+        </div>
+        <div class="card about-sec">
+          <b>Riêng tư</b>
+          <p>Văn bản, giọng mẫu và file âm thanh của bạn <b>không rời khỏi máy này</b>. App chỉ dùng mạng cho hai việc: tải model giọng đọc ở lần chạy đầu và kiểm tra bản cập nhật (có thể tắt trong Cài đặt).</p>
+        </div>
+        <div class="card about-sec">
+          <b>Sử dụng có trách nhiệm</b>
+          <p>Chỉ clone giọng của chính bạn hoặc của người đã đồng ý. Không dùng giọng tổng hợp để mạo danh, lừa đảo hay gây hiểu nhầm. File tạo ra có gắn dấu nhận biết (watermark) không nghe thấy, giúp phát hiện đây là giọng tổng hợp.</p>
+        </div>
+        <div class="card about-sec">
+          <b>Ghi công</b>
+          <p>Bigspy AI Voice Studio là phần mềm mã nguồn mở theo giấy phép <b>GNU GPL-3.0</b>: bạn được dùng, sửa và chia sẻ miễn phí; ai phát hành lại (kể cả bản đã sửa) phải công khai mã nguồn theo cùng giấy phép.</p>
+          <p>Engine giọng nói <a href="#" data-url="https://github.com/pnnbao97/VieNeu-TTS">VieNeu-TTS</a> của Phạm Nguyễn Ngọc Bảo (Apache-2.0), codec MOSS-Audio-Tokenizer, phiên âm sea-g2p, ONNX Runtime, pywebview, FFmpeg (GPL, chạy như chương trình riêng), python-docx. Chi tiết trong file <code>THIRD_PARTY_NOTICES.md</code> đi kèm.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- PLAYER ---------- -->
+    <footer class="player" id="player">
+      <button id="pl-play" class="pl-btn" title="Phát / Dừng (Space)" disabled><i data-i="play"></i></button>
+      <div class="pl-info">
+        <b id="pl-title">Chưa có âm thanh</b>
+        <span id="pl-sub" class="muted">Tạo giọng nói để nghe tại đây</span>
+      </div>
+      <div class="pl-wave"><canvas id="pl-canvas"></canvas></div>
+      <span class="pl-time" id="pl-time">0:00 / 0:00</span>
+      <button id="pl-rate" class="pl-small" title="Tốc độ nghe">1×</button>
+      <button id="pl-srt" class="btn ghost" disabled title="Tải phụ đề SRT"><i data-i="cc"></i>SRT</button>
+      <button id="pl-download" class="btn primary" disabled><i data-i="download"></i>Tải về</button>
+      <button id="pl-folder" class="pl-small" title="Mở thư mục"><i data-i="folder"></i></button>
+      <audio id="audio" preload="auto" crossorigin="anonymous"></audio>
+    </footer>
+  </main>
+</div>
+
+<!-- welcome / model loading -->
+<div id="welcome" class="welcome">
+  <div class="welcome-card">
+    <div class="logo xl"><img src="logo-full.png" alt="Bigspy AI"></div>
+    <h1>Bigspy AI Voice Studio</h1>
+    <p>Phòng thu giọng đọc tiếng Việt chạy ngay trên máy bạn.<br><b>Miễn phí · Không giới hạn · Riêng tư</b></p>
+    <div class="loader"><i></i></div>
+    <span id="welcome-text" class="muted">Đang chuẩn bị giọng đọc…</span>
+  </div>
+</div>
+
+<div id="modal" class="modal hidden">
+  <div class="modal-card">
+    <h3 id="modal-title"></h3><p id="modal-text" class="muted"></p>
+    <div class="row end"><button id="modal-cancel" class="btn ghost">Huỷ</button><button id="modal-ok" class="btn danger">Đồng ý</button></div>
+  </div>
+</div>
+<div id="keys" class="modal hidden">
+  <div class="modal-card">
+    <h3>Phím tắt</h3>
+    <table class="keys">
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Tạo giọng nói</td></tr>
+      <tr><td><kbd>Space</kbd></td><td>Phát / dừng (khi không gõ chữ)</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>Tách đoạn tại con trỏ</td></tr>
+      <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>Xuống dòng trong đoạn</td></tr>
+      <tr><td><kbd>Backspace</kbd> ở đầu đoạn</td><td>Gộp với đoạn trước</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Hoàn tác (chữ trong đoạn, hoặc thao tác xoá/tách/gộp đoạn)</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Tải file âm thanh về</td></tr>
+      <tr><td><kbd>?</kbd></td><td>Mở bảng này</td></tr>
+    </table>
+    <div class="row end"><button class="btn ghost" data-close>Đóng</button></div>
+  </div>
+</div>
+<div id="drop" class="drop hidden"><div><i data-i="upload"></i><b id="drop-text">Thả file vào đây</b></div></div>
+<div id="takes-pop" class="takes-pop hidden"></div>
+<div id="tour" class="tour hidden"><div class="tour-card"><b id="tour-title"></b><p id="tour-text"></p><div class="row end"><button class="link" id="tour-skip">Bỏ qua</button><button class="btn primary" id="tour-next">Tiếp</button></div></div></div>
+<div id="toasts" class="toasts"></div>
+<script src="icons.js"></script>
+<script src="avatars.js"></script>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+<script src="/tabs.js"></script>
+</body>
+</html>

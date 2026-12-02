@@ -1828,6 +1828,17 @@ from apps.reup.backend.app import app as reup_app  # noqa: E402
 app.mount("/reup", reup_app)
 
 
+@app.get("/voice", include_in_schema=False)
+def _voice_slash():
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/voice/")
+
+
+from apps.voice.web import app as voice_app  # noqa: E402
+
+app.mount("/voice", voice_app)
+
+
 @app.get("/files/{rest:path}", include_in_schema=False)
 def _reup_old_files(rest: str):
     """Dự án Reup cũ lưu link dạng /files/... -> chuyển sang /reup/files/..."""
