@@ -311,6 +311,14 @@ def process(pid):
                 proj["speakers"].append(_speaker(g, cfg["dst"]))
         save(pid, proj)
 
+        try:                                            # chữ cứng trên hình -> che mờ + chữ Việt
+            from . import ocr
+            ocr.detect(pid, lambda p: set_job(pid, progress=p), lambda m: set_job(pid, m))
+            proj["covers"] = load(pid)["covers"]
+        except Exception as e:
+            traceback.print_exc()
+            JOBS[pid]["error"] = f"Dò chữ trên video lỗi: {e}"
+
         set_job(pid, "Đang đọc giọng")
         n = len(proj["segments"])
         for i, s in enumerate(proj["segments"]):
@@ -328,6 +336,20 @@ def process(pid):
         proj["status"] = "error"
         save(pid, proj)
         set_job(pid, "Lỗi", running=False, error=str(e))
+
+
+def update_clean_preview(pid):
+    """Bản xem trước (preview.mp4) đã xoá chữ trong các lớp che "erase" -> editor phát bản này."""
+    from . import erase
+    proj, d = load(pid), pdir(pid)
+    fps = media.probe(d / "preview.mp4").get("fps") or 30
+    name = erase.cached(d, "preview_clean", "preview.mp4", proj["covers"], fps, crf=26,
+                        progress=lambda p: set_job(pid, progress=p), duration=proj["video"]["duration"])
+    proj = load(pid)
+    proj["clean_preview"] = name
+    proj["clean_key"] = erase._key(proj["covers"], "preview.mp4") if name else None
+    save(pid, proj)
+    return name
 
 
 # ---------------- xuất video ----------------
@@ -391,6 +413,37 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     head = head.replace("\n\n[Events]", "\n" + "".join(styles) + "\n[Events]")
     lines += tl
     Path(path).write_text(head + "\n".join(lines) + "\n", encoding="utf-8-sig")
+
+
+def write_cover_ass(proj, path):
+    """Chữ đã dịch nằm trên lớp che: vẽ trên khung VIDEO GỐC, theo thời gian gốc (dính theo lớp che khi cắt ghép)."""
+    W, H = proj["video"]["width"], proj["video"]["height"]
+    styles, lines = [], []
+    for i, c in enumerate(proj["covers"]):
+        txt = (c.get("text") or "").strip().replace("\n", "\\N").replace("{", "(").replace("}", ")")
+        if not txt:
+            continue
+        size = max(round(c.get("fs", 0.04) * H), 6)
+        styles.append(f"Style: C{i},{c.get('tfont', 'Arial')},{size},{_ass_color(c.get('tcolor', '#ffffff'))},&H000000FF,"
+                      f"{_ass_color('#000000')},&H80000000,-1,0,0,0,100,100,0,0,1,{max(size * 0.06, 1):.1f},{size * 0.04:.1f},5,0,0,0,1\n")
+        x, y = round((c["x"] + c["w"] / 2) * W), round((c["y"] + c["h"] / 2) * H)
+        lines.append(f"Dialogue: 0,{_ass_time(c['start'])},{_ass_time(c['end'])},C{i},,0,0,0,,{{\\pos({x},{y})}}{txt}")
+    if not lines:
+        return False
+    Path(path).write_text(f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {W}
+PlayResY: {H}
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+{"".join(styles)}
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+""" + "\n".join(lines) + "\n", encoding="utf-8-sig")
+    return True
 
 
 def _text_events(proj, W, H):
@@ -652,20 +705,32 @@ def export(pid, opts=None):
 
         # ---- Tầng A: video gốc theo thời gian gốc: lớp che + phụ đề + giọng đọc ----
         v = "[0:v]"
-        for i, c in enumerate(proj["covers"]):
+        from . import erase
+        if erase.erase_covers(proj["covers"]):         # xoá chữ (vẽ lại nền) trước, rồi mới tới lớp làm mờ
+            set_job(pid, "Đang xoá chữ trên video")
+            clean = erase.cached(d, "clean", proj["source"], proj["covers"], fps, crf=16,
+                                 progress=lambda p: set_job(pid, progress=p), duration=proj["video"]["duration"])
+            v = f"[{add_input('-i', clean)}:v]"
+            set_job(pid, "Đang xuất video")
+        for i, c in enumerate([c for c in proj["covers"] if c.get("mode") != "erase"]):
             cw, ch = max(int(c["w"] * W) // 2 * 2, 4), max(int(c["h"] * H) // 2 * 2, 4)
             cx, cy = int(c["x"] * W), int(c["y"] * H)
             _mask(d / f"mask{i}.png", cw, ch, c.get("feather", 0.3) * min(cw, ch) / 2)
-            k = add_input("-loop", "1", "-i", f"mask{i}.png")
+            # chỉ làm mờ đúng đoạn lớp che hiện (trim) -> nhiều lớp che không làm xuất chậm
+            a0, a1 = float(c["start"]), float(c["end"])
+            k = add_input("-loop", "1", "-t", f"{a1 + 0.5:.3f}", "-i", f"mask{i}.png")
             sigma = max(c.get("blur", 0.012) * H, 1)
             fc += [f"{v}split[cvb{i}][cvc{i}]",
-                   f"[cvc{i}]crop={cw}:{ch}:{cx}:{cy},gblur=sigma={sigma:.1f}:steps=2,"
+                   f"[cvc{i}]trim=start={a0:.3f}:end={a1:.3f},crop={cw}:{ch}:{cx}:{cy},gblur=sigma={sigma:.1f}:steps=2,"
                    f"eq=brightness={-c.get('darken', 0.15):.2f},format=yuva420p[cvx{i}]",
                    f"[{k}:v]format=gray,scale={cw}:{ch}[cvm{i}]",
                    f"[cvx{i}][cvm{i}]alphamerge[cva{i}]",
-                   f"[cvb{i}][cva{i}]overlay={cx}:{cy}:shortest=1:"
+                   f"[cvb{i}][cva{i}]overlay={cx}:{cy}:eof_action=pass:"
                    f"enable='between(t,{c['start']:.2f},{c['end']:.2f})'[cv{i}]"]
             v = f"[cv{i}]"
+        if write_cover_ass(proj, d / "covers.ass"):
+            fc.append(f"{v}subtitles=covers.ass[cvt]")
+            v = "[cvt]"
         fc.append(f"{v}setsar=1,fps={fps},format=yuv420p[srcv]")
         # tiếng gốc và giọng đọc tách riêng -> âm lượng từng đoạn chỉ tác động lên tiếng gốc
         if proj["video"]["has_audio"]:

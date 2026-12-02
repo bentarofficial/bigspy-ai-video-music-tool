@@ -88,7 +88,7 @@ async function openProject(id) {
   await loadVoices();
   P = await api('api/projects/' + id); hist = []; fut = []; sel = null; multi = []; T = 0; curIdx = -1;
   P.trackState ||= {}; P.texts ||= []; normTracks();
-  video.src = `files/${id}/preview.mp4?${Date.now()}`;
+  video.src = previewUrl();
   $('#projName').textContent = `${P.name}  ·  ${MI().flag} ${MI().srcName} → ${MI().dstName}`;
   layoutStage(); renderAll(); watchJob(); await renderMedia(); seek(0); scrollToMain();
 }
@@ -104,8 +104,8 @@ function watchJob() {
     $('#jobStatus').textContent = j ? `${j.stage}${j.running ? ' ' + Math.round(j.progress * 100) + '%' : ''}${j.error ? ' ⚠ ' + j.error : ''}` : '';
     const processing = P.status === 'processing';
     if (processing && (q.status !== P.status || q.segments.length !== P.segments.length || q.speakers.length !== P.speakers.length)) {
-      Object.assign(P, { status: q.status, segments: q.segments, speakers: q.speakers });
-      if (video.error || !video.duration) video.src = `files/${P.id}/preview.mp4?${Date.now()}`;
+      Object.assign(P, { status: q.status, segments: q.segments, speakers: q.speakers, covers: q.covers });
+      if (video.error || !video.duration) video.src = previewUrl();
       renderAll();
     }
     if (q.export && !(j && j.running)) showDownload(q.export);
@@ -113,6 +113,9 @@ function watchJob() {
   };
   tick(); pollT = setInterval(tick, 2000);
 }
+// bản xem trước: dùng bản đã xoá chữ (lớp che kiểu Xoá chữ) nếu có
+function previewUrl() { return `files/${P.id}/${P.clean_preview || 'preview.mp4'}?${Date.now()}`; }
+function reloadPreview() { const t = video.currentTime; video.src = previewUrl(); video.addEventListener('loadedmetadata', () => { video.currentTime = t; }, { once: true }); }
 function showDownload(name) {
   const a = $('#downloadLink'); a.href = `files/${P.id}/${encodeURIComponent(name)}?${Date.now()}`; a.setAttribute('download', name); a.hidden = false;
   const o = $('#openExportBtn'); if (o) o.hidden = false;
@@ -264,8 +267,8 @@ function renderOverlays() {
   const showCover = c => !ts(c.row).hidden && ((sT != null && sT >= c.start && sT <= c.end) || (sel?.type === 'cover' && sel.id === c.id && sT != null));
   const box = $('#overlays');
   box.innerHTML = P.covers.filter(showCover).map(c => `<div class="cover ${sel?.type === 'cover' && sel.id === c.id ? 'sel' : ''}" data-id="${c.id}" style="left:${c.x * 100}%;top:${c.y * 100}%;width:${c.w * 100}%;height:${c.h * 100}%">
-      <canvas style="width:100%;height:100%;display:block;pointer-events:none"></canvas><span class="h"></span></div>`).join('');
-  box.querySelectorAll('.cover').forEach(el => drawCover(el, P.covers.find(c => c.id == el.dataset.id), SW, SH));
+      <canvas style="width:100%;height:100%;display:block;pointer-events:none"></canvas>${c.text ? `<div class="ctext" style="font-size:${(c.fs || .04) * SH}px;color:${c.tcolor || '#fff'};font-family:'${c.tfont || 'Arial'}'">${esc(c.text)}</div>` : ''}<span class="h"></span></div>`).join('');
+  box.querySelectorAll('.cover').forEach(el => { const c = P.covers.find(c => c.id == el.dataset.id); if (c.mode !== 'erase') drawCover(el, c, SW, SH); });
   // sticker / ảnh phủ (theo thời gian timeline), track thấp vẽ trước
   $('#stickers').innerHTML = [...P.overlays].sort((a, b) => trackIdx(b.row) - trackIdx(a.row))   // track trên cùng vẽ sau = nằm trên
     .filter(o => !ts(o.row).hidden && ((T >= o.start && T < o.end) || (sel?.type === 'ovl' && sel.id === o.id)))
@@ -841,6 +844,23 @@ $('#extractSubsBtn').onclick = async () => {
   catch (e) { return toast('Lỗi: ' + e.message); }
   P.status = 'processing'; toast('Đang ghép timeline…'); watchJob();
 };
+$('#ocrBtn').onclick = async () => {
+  if (P.blank) return toast('Dự án trống: hãy 🎙 Trích xuất phụ đề trước');
+  if (P.covers.some(c => c.auto === 'ocr') && !confirm('Dò lại chữ trên video?\nCác lớp che tự động lần trước (kể cả chữ bạn đã sửa trong đó) sẽ được thay mới. Lớp che bạn tự thêm giữ nguyên.')) return;
+  await flushSave();
+  try { await api(`api/projects/${P.id}/onscreen_text`, { method: 'POST' }); }
+  catch (e) { return toast('Lỗi: ' + e.message); }
+  toast('Đang dò chữ trên video…');
+  clearInterval(pollT);
+  pollT = setInterval(async () => {
+    const q = await api('api/projects/' + P.id), j = q.job;
+    $('#jobStatus').textContent = j ? `${j.stage}${j.running ? ' ' + Math.round(j.progress * 100) + '%' : ''}${j.error ? ' ⚠ ' + j.error : ''}` : '';
+    if (j && j.running) return;
+    clearInterval(pollT);
+    P.covers = q.covers; P.clean_preview = q.clean_preview; commit(); renderAll(); reloadPreview();
+    toast(j?.error ? '⚠ ' + j.error : j?.stage || 'Xong');
+  }, 1500);
+};
 $('#addSegBtn').onclick = () => {
   const st = curSrcT(); if (st == null) return toast('Đặt đầu phát trên đoạn video gốc để thêm phụ đề');
   const id = Math.max(0, ...P.segments.map(s => s.id)) + 1;
@@ -972,17 +992,39 @@ function renderProps() {
     $('#pVar').onclick = () => regen(s, (s._v = (s._v || 0) + 1));
     $('#pOrig').onclick = () => playOriginal(s);
   } else if (c) {
-    el.innerHTML = `<b>Lớp che mờ</b>
+    el.innerHTML = `<b>Lớp che${c.auto === 'ocr' ? ' <small class="muted">(tự dò chữ)</small>' : ''}</b>
+      <div class="row"><label>Cách che</label><select id="cMode"><option value="erase" ${c.mode === 'erase' ? 'selected' : ''}>Xoá chữ, vẽ lại nền (tự nhiên)</option><option value="blur" ${c.mode !== 'erase' ? 'selected' : ''}>Làm mờ</option></select></div>
+      ${c.mode === 'erase' ? `<div class="row"><button id="cClean">🔄 Cập nhật bản xem trước</button></div><small class="muted">Sửa vị trí / thời gian lớp xoá chữ xong thì bấm nút này để xem lại. Khi xuất video luôn dùng đúng vị trí mới.</small>` : ''}
+      ${c.orig ? `<div class="muted">Chữ gốc: ${esc(c.orig)}</div>` : ''}
+      <div class="row"><label>Chữ đè lên</label><textarea id="cTxt" rows="2" placeholder="Bỏ trống = chỉ che mờ">${esc(c.text || '')}</textarea></div>
+      ${c.text ? `${sl('cFs', 'Cỡ chữ', c.fs ?? .04, .01, .15, .002)}
+      <div class="row"><label>Màu chữ</label><input type="color" id="cCol" value="${c.tcolor || '#ffffff'}"></div>` : ''}
       <div class="row"><label>Bắt đầu (gốc)</label><input type="number" step=".1" id="cS" value="${c.start}"></div>
       <div class="row"><label>Kết thúc (gốc)</label><input type="number" step=".1" id="cE" value="${c.end}"></div>
-      ${sl('cBlur', 'Độ mờ', c.blur ?? .012, .002, .04, .001)}
+      ${c.mode === 'erase' ? '' : `${sl('cBlur', 'Độ mờ', c.blur ?? .012, .002, .04, .001)}
       ${sl('cDark', 'Độ tối', c.darken ?? .15, 0, .6, .01)}
-      ${sl('cFea', 'Mềm viền', c.feather ?? .3, 0, 1, .02)}
+      ${sl('cFea', 'Mềm viền', c.feather ?? .3, 0, 1, .02)}`}
       <div class="row"><button id="cAll">Phủ cả video</button><button id="cDup">Nhân bản tại đầu phát</button></div>
       <div class="row"><button id="cSplit">✂ Tách lớp che tại đầu phát</button><button id="cDel">🗑 Xóa</button></div>
       <small class="muted">Kéo trên khung hình để di chuyển, chấm xanh góc dưới để đổi kích thước. Lớp che dính theo video gốc nên không che lên đoạn chèn.</small>`;
     const upd = id => k => { $(id).oninput = e => { c[k] = +e.target.value; renderOverlays(); renderTimeline(); }; $(id).onchange = () => commit(); };
-    upd('#cS')('start'); upd('#cE')('end'); upd('#cBlur')('blur'); upd('#cDark')('darken'); upd('#cFea')('feather');
+    $('#cTxt').oninput = e => { const had = !!c.text; c.text = e.target.value; if (!c.fs) c.fs = +(c.h * .55).toFixed(3); renderOverlays(); if (had !== !!c.text) { renderProps(); $('#cTxt').focus(); $('#cTxt').setSelectionRange(1e4, 1e4); } };
+    $('#cTxt').onchange = () => commit();
+    if (c.text) { upd('#cFs')('fs'); $('#cCol').oninput = e => { c.tcolor = e.target.value; renderOverlays(); }; $('#cCol').onchange = () => commit(); }
+    upd('#cS')('start'); upd('#cE')('end');
+    if (c.mode !== 'erase') { upd('#cBlur')('blur'); upd('#cDark')('darken'); upd('#cFea')('feather'); }
+    $('#cMode').onchange = e => { c.mode = e.target.value; commit(); renderOverlays(); renderProps(); };
+    if ($('#cClean')) $('#cClean').onclick = async () => {
+      await flushSave();
+      try { await api(`api/projects/${P.id}/clean_preview`, { method: 'POST' }); } catch (e) { return toast('Lỗi: ' + e.message); }
+      clearInterval(pollT);
+      pollT = setInterval(async () => {
+        const q = await api('api/projects/' + P.id), j = q.job;
+        $('#jobStatus').textContent = j ? `${j.stage}${j.running ? ' ' + Math.round(j.progress * 100) + '%' : ''}${j.error ? ' ⚠ ' + j.error : ''}` : '';
+        if (j && j.running) return;
+        clearInterval(pollT); P.clean_preview = q.clean_preview; reloadPreview(); toast(j?.error ? '⚠ ' + j.error : 'Đã cập nhật bản xem trước');
+      }, 1500);
+    };
     $('#cAll').onclick = () => { c.start = 0; c.end = P.video.duration; commit(); renderAll(); };
     $('#cDup').onclick = () => { const st = curSrcT() ?? 0; const n = { ...c, id: uid(), start: st, end: Math.min(st + 3, P.video.duration) }; P.covers.push(n); commit(); select('cover', n.id); };
     $('#cSplit').onclick = () => splitSel(); $('#cDel').onclick = delSel;

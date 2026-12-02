@@ -11,3 +11,4 @@ uvicorn[standard]
 edge-tts
 pillow
 vieneu
+rapidocr_onnxruntime

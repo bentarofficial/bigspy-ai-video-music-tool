@@ -25,11 +25,18 @@
 - Phím tắt: Space · S · Shift+S (tách câu) · Delete · Ctrl+Z / Ctrl+Y · ← → (từng khung hình, Shift = 1 giây).
 - Mọi thanh kéo có ô số đồng bộ hai chiều.
 
+## 🈯 Dịch chữ trên video
+Tự chạy khi đưa video mới vào, hoặc bấm **🈯 Dịch chữ trên video** trên thanh timeline.
+- Dò chữ in sẵn trên hình (OCR RapidOCR, chạy offline trên CPU, 2 khung/giây).
+- Phụ đề cứng của lời thoại → chỉ che mờ (phụ đề Việt của app đã hiện lời thoại).
+- Chữ khác (tiêu đề, chú thích, bảng hiệu) → che mờ + chữ Việt dịch theo ý, kiểu caption TikTok, đè đúng chỗ.
+- Mỗi lớp che tự động sửa được chữ, cỡ chữ, màu; chạy lại chỉ thay lớp che tự động, giữ lớp che tự thêm.
+
 ## Cấu trúc
 - `backend/` – FastAPI: `pipeline.py` (quy trình + xuất 3 tầng), `asr.py`, `translate.py`, `tts.py` (plugin giọng), `voices.py`, `media.py`, `config.py` (3 chế độ).
 - `frontend/` – editor (HTML/JS thuần).
 - `projects/<id>/` – dữ liệu từng dự án (`project.json`, `media/`, `tts/`, video xuất).
 
 ## Chưa làm
-Tách nhạc nền/giọng gốc (Demucs), tự dò chữ cứng trên video (OCR), keyframe cho lớp che/sticker, hiệu ứng chữ,
+Tách nhạc nền/giọng gốc (Demucs), keyframe cho lớp che/sticker, hiệu ứng chữ,
 chuyển cảnh, chuyển đổi 9:16 ↔ 16:9, tải video bằng yt-dlp, đóng gói .exe.

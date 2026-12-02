@@ -160,7 +160,7 @@ def list_media(pid: str):
     v = proj["video"]
     out = [{"name": f"{proj['name']} (gốc)", "path": proj["source"], "kind": "video", "source": True,
             "duration": v["duration"], "width": v["width"], "height": v["height"], "has_audio": v["has_audio"],
-            "thumb": f"/reup/files/{pid}/thumb.jpg", "preview": f"/files/{pid}/preview.mp4"}]
+            "thumb": f"/reup/files/{pid}/thumb.jpg", "preview": f"/reup/files/{pid}/preview.mp4"}]
     if proj.get("blank"):          # dự án trống: video đen giữ chỗ không hiện ra
         out = []
     mdir = d / "media"
@@ -256,6 +256,45 @@ def extract_subs(pid: str):
     if not P.load(pid).get("blank"):
         raise HTTPException(400, "Chỉ dùng cho dự án trống")
     threading.Thread(target=P.flatten_timeline, args=(pid,), daemon=True).start()
+    return {"ok": True}
+
+
+@app.post("/api/projects/{pid}/onscreen_text")
+def onscreen_text(pid: str):
+    """Dò chữ cứng trên video gốc -> lớp che mờ + chữ đã dịch (thay các lớp che tự động lần trước)."""
+    _check(pid)
+    if (P.JOBS.get(pid) or {}).get("running"):
+        raise HTTPException(409, "Đang có tác vụ chạy")
+    if P.load(pid).get("blank"):
+        raise HTTPException(400, "Dự án trống chưa có video gốc – hãy Trích xuất phụ đề trước")
+
+    def run():
+        from . import ocr
+        P.set_job(pid, "Đang dò chữ trên video", running=True, error="")
+        try:
+            n_sub, n_txt = ocr.detect(pid, lambda p: P.set_job(pid, progress=p), lambda m: P.set_job(pid, m))
+            P.set_job(pid, f"Xong: che {n_sub} phụ đề cứng, dịch {n_txt} dòng chữ", running=False)
+        except Exception as e:
+            P.set_job(pid, "Lỗi", running=False, error=f"Dò chữ trên video lỗi: {e}")
+    threading.Thread(target=run, daemon=True).start()
+    return {"ok": True}
+
+
+@app.post("/api/projects/{pid}/clean_preview")
+def clean_preview(pid: str):
+    """Làm lại bản xem trước đã xoá chữ (sau khi sửa / thêm lớp che kiểu Xoá chữ)."""
+    _check(pid)
+    if (P.JOBS.get(pid) or {}).get("running"):
+        raise HTTPException(409, "Đang có tác vụ chạy")
+
+    def run():
+        P.set_job(pid, "Đang xoá chữ cho bản xem trước", running=True, error="")
+        try:
+            P.update_clean_preview(pid)
+            P.set_job(pid, "Đã cập nhật bản xem trước", running=False)
+        except Exception as e:
+            P.set_job(pid, "Lỗi", running=False, error=f"Xoá chữ lỗi: {e}")
+    threading.Thread(target=run, daemon=True).start()
     return {"ok": True}
 
 

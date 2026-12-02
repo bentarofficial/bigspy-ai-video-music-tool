@@ -110,3 +110,54 @@ def translate_segments(segments, mode_cfg, progress=None, title=""):
         if progress:
             progress(min((i + CHUNK) / len(segments), 1.0))
     return segments
+
+
+ONSCREEN_VI = """Bạn làm Vietsub cho video ngắn (Douyin/TikTok). Trên hình có các dòng chữ {src_name}
+(tiêu đề, chú thích, chữ trang trí, bảng hiệu...). Hãy viết lại mỗi dòng bằng tiếng Việt để đè lên đúng chỗ đó.
+
+Yêu cầu QUAN TRỌNG NHẤT: người Việt xem lướt phải hiểu ngay ý, đọc thấy tự nhiên như dân mạng Việt viết caption.
+- Dịch Ý, không dịch từng chữ. Tuyệt đối không văn sách vở, không Hán Việt khó hiểu
+  (vd "油盐不进" -> "nói kiểu gì cũng không nghe", không phải "dầu muối không vào").
+- Thành ngữ, chơi chữ, meme, tiếng lóng Trung: đổi sang cách nói tương đương của người Việt;
+  nếu không có thì nói thẳng ý nghĩa.
+- Tiêu đề / câu giật tít: viết kiểu caption TikTok Việt, ngắn, có hồn.
+- Giữ xưng hô và ngữ cảnh theo lời thoại bên dưới (ai nói với ai, quan hệ gì).
+- NGẮN: dài tối đa khoảng {ratio} lần số chữ gốc ("len"), vì phải vừa đúng khung chữ cũ.
+- Tên riêng: Hán Việt quen thuộc hoặc giữ nguyên nếu là tên thương hiệu.
+- Nếu dòng chỉ là chữ vô nghĩa / logo / watermark (vd "抖音", ID tài khoản) thì trả "text": "".
+Giữ nguyên "id". Chỉ trả về JSON array: [{{"id": ..., "text": "..."}}]
+{context}
+Dữ liệu:
+{data}
+"""
+
+ONSCREEN_EN = """You localize on-screen text of a short video (TikTok/Reels). The frame shows these {src_name} text
+lines (titles, captions, signs...). Rewrite each one in natural English to overlay on the same spot.
+- Translate the MEANING, casual and instantly understandable, like a native TikTok caption. Never stiff or literal.
+- Idioms / slang / wordplay: use the English equivalent, or just say what it means.
+- SHORT: at most about {ratio}x the original length ("len"), it must fit the old text box.
+- If a line is only a logo / watermark / account ID, return "text": "".
+Keep "id". Return ONLY a JSON array: [{{"id": ..., "text": "..."}}]
+{context}
+Data:
+{data}
+"""
+
+
+def translate_onscreen(items, segments, mode_cfg, title=""):
+    """items: [{text, start, end}] chữ trên hình -> ghi item['dst']."""
+    to_en = mode_cfg["dst"] == "en"
+    talk = "\n".join(f"[{s['start']:.0f}s] {s.get('src', '')} => {s.get('dst', '')}" for s in segments[:120])
+    ctx = (f"\nTiêu đề / hashtag video: {title}\n" if title else "") + \
+          (f"\nLời thoại trong video (gốc => đã dịch), để hiểu ngữ cảnh:\n{talk}\n" if talk else "")
+    for i in range(0, len(items), CHUNK):
+        part = items[i:i + CHUNK]
+        data = json.dumps([{"id": i + k, "text": t["text"], "len": len(t["text"]), "at": f"{t['start']:.0f}s"}
+                           for k, t in enumerate(part)], ensure_ascii=False)
+        tpl = ONSCREEN_EN if to_en else ONSCREEN_VI
+        ratio = 1.6 if mode_cfg["src"] != "zh" else 3
+        res = {str(r["id"]): r for r in _ask(tpl.format(src_name=mode_cfg["src_name"], ratio=ratio, context=ctx, data=data))}
+        for k, t in enumerate(part):
+            r = res.get(str(i + k))
+            t["dst"] = (r.get("text") or "").strip() if r else ""
+    return items
