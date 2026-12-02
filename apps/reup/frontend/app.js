@@ -260,6 +260,7 @@ function positionMedia(W, H) {
 
 function renderOverlays() {
   if (!P) return;
+  renderTrFx();
   const st = $('#stage'), H = st.clientHeight, W = st.clientWidth, sT = curSrcT();
   positionMedia(W, H);
   const sb = $('#srcbox'), SW = sb.clientWidth, SH = sb.clientHeight;
@@ -739,6 +740,7 @@ function clipBadges(c) {
   if (c.freeze) b.push('🧊'); else if (spdOf(c) !== 1) b.push(`${+spdOf(c).toFixed(2)}x`);
   if (c.reverse) b.push('⏪'); if (c.flipH || c.flipV) b.push('⇋'); if (c.rotate) b.push(`⟳${c.rotate}`);
   if (c.crop && Object.values(c.crop).some(v => v > 0)) b.push('✂');
+  if (c.tr && P.clips.indexOf(c) > 0) b.push('✨');
   return b.length ? ' · ' + b.join(' ') : '';
 }
 // xem trước: lật / xoay / crop bằng CSS trên đúng phần tử đang hiển thị
@@ -748,6 +750,55 @@ function applyClipLook(c) {
   const cr = c.crop || {}, pc = k => ((cr[k] || 0) * 100).toFixed(1) + '%';
   el.style.transform = `rotate(${c.rotate || 0}deg) scale(${c.flipH ? -1 : 1},${c.flipV ? -1 : 1})`;
   el.style.clipPath = Object.values(cr).some(v => v > 0) ? `inset(${pc('t')} ${pc('r')} ${pc('b')} ${pc('l')})` : '';
+}
+
+// ====================== Chuyển cảnh (xuất bằng FFmpeg xfade) ======================
+// Lưu ở đoạn SAU: clip.tr = {type, dur}. Khi xuất, khung đầu đoạn sau được giữ đứng yên d giây để xfade đè lên cuối đoạn trước
+// -> tổng thời lượng không đổi, phụ đề / giọng đọc không lệch.
+const TRANS = [
+  ['Cơ bản', [['fade', 'Mờ dần'], ['dissolve', 'Hòa tan'], ['fadeblack', 'Qua màn đen'], ['fadewhite', 'Qua màn trắng (flash)'], ['fadegrays', 'Qua ảnh xám']]],
+  ['Trượt / quét', [['slideleft', 'Trượt sang trái'], ['slideright', 'Trượt sang phải'], ['slideup', 'Trượt lên'], ['slidedown', 'Trượt xuống'],
+    ['smoothleft', 'Lướt mượt trái'], ['smoothright', 'Lướt mượt phải'], ['smoothup', 'Lướt mượt lên'], ['smoothdown', 'Lướt mượt xuống'],
+    ['wipeleft', 'Quét trái'], ['wiperight', 'Quét phải'], ['wipeup', 'Quét lên'], ['wipedown', 'Quét xuống'],
+    ['coverleft', 'Phủ từ phải'], ['coverright', 'Phủ từ trái'], ['revealleft', 'Lộ dần trái'], ['revealright', 'Lộ dần phải']]],
+  ['Hình khối', [['circleopen', 'Mở vòng tròn'], ['circleclose', 'Đóng vòng tròn'], ['radial', 'Quét kim đồng hồ'], ['rectcrop', 'Khung chữ nhật'],
+    ['diagtl', 'Chéo góc trên'], ['diagbr', 'Chéo góc dưới'], ['horzopen', 'Mở ngang'], ['vertopen', 'Mở dọc']]],
+  ['Kiểu CapCut', [['zoomin', 'Phóng to'], ['pixelize', 'Vỡ điểm ảnh'], ['hblur', 'Nhòe ngang'], ['squeezeh', 'Bóp ngang'], ['squeezev', 'Bóp dọc'],
+    ['distance', 'Tan biến'], ['hlwind', 'Gió thổi trái'], ['hrwind', 'Gió thổi phải']]],
+];
+const TRANS_NAME = Object.fromEntries(TRANS.flatMap(g => g[1]));
+const trDur = (c, i) => i > 0 && c.tr ? Math.min(+c.tr.dur || .5, 3, clipLen(P.clips[i - 1]) * .9) : 0;
+function transPanel(clip) {
+  const i = P.clips.indexOf(clip);
+  if (i <= 0) return '<div class="row"><label>✨ Chuyển cảnh</label><span class="muted">Đoạn đầu tiên không có chuyển cảnh vào</span></div>';
+  const t = clip.tr || {};
+  return `<div class="row"><label>✨ Chuyển cảnh vào</label><select id="kTr"><option value="">Không (cắt thẳng)</option>${TRANS.map(([g, xs]) =>
+    `<optgroup label="${g}">${xs.map(([v, n]) => `<option value="${v}" ${t.type === v ? 'selected' : ''}>${n}</option>`).join('')}</optgroup>`).join('')}</select></div>
+    ${t.type ? `<div class="row"><label>Thời lượng</label><input type="number" id="kTrDur" min=".1" max="3" step=".1" value="${(+t.dur || .5).toFixed(1)}"> giây</div>` : ''}
+    <div class="row"><button id="kTrAll" title="Dùng kiểu này cho mọi chỗ nối trên track chính">Áp dụng cho tất cả</button>
+      <button id="kTrRnd" title="Mỗi chỗ nối một kiểu ngẫu nhiên">🎲 Ngẫu nhiên</button><button id="kTrNone" title="Bỏ chuyển cảnh ở mọi chỗ nối">Bỏ hết</button></div>`;
+}
+function bindTrans(clip) {
+  if (!$('#kTr')) return;
+  const redo = () => { commit(); renderTimeline(); renderProps(); seek(T); };
+  $('#kTr').onchange = e => { if (e.target.value) clip.tr = { type: e.target.value, dur: clip.tr?.dur || .5 }; else delete clip.tr; redo(); };
+  if ($('#kTrDur')) $('#kTrDur').onchange = e => { clip.tr.dur = +clamp(+e.target.value || .5, .1, 3).toFixed(2); redo(); };
+  const all = f => { P.clips.forEach((c, i) => { if (i) { const t = f(); if (t) c.tr = t; else delete c.tr; } }); redo(); };
+  $('#kTrAll').onclick = () => { if (!clip.tr) return toast('Chọn một kiểu chuyển cảnh trước'); const t = { ...clip.tr }; all(() => ({ ...t })); toast('✨ Đã áp dụng cho mọi chỗ nối'); };
+  $('#kTrRnd').onclick = () => { const xs = TRANS.flatMap(g => g[1].map(x => x[0])); all(() => ({ type: xs[Math.floor(Math.random() * xs.length)], dur: clip.tr?.dur || .5 })); toast('🎲 Đã chọn ngẫu nhiên'); };
+  $('#kTrNone').onclick = () => { all(() => null); toast('Đã bỏ chuyển cảnh'); };
+}
+// Xem trước gần đúng bằng CSS: nửa đầu đoạn trước mờ đi, nửa sau đoạn sau hiện lên quanh chỗ nối (bản xuất mới là chính xác).
+function renderTrFx() {
+  const fx = $('#trfx'); if (!fx || !P) return;
+  let on = null;
+  P.clips.forEach((c, i) => { const d = trDur(c, i); if (d && T >= c._s - d / 2 && T < c._s + d / 2) on = { c, d, p: (T - c._s + d / 2) / d }; });
+  if (!on) { fx.hidden = true; return; }
+  const k = 1 - Math.abs(on.p * 2 - 1), ty = on.c.tr.type;   // 0 -> 1 (ở chỗ nối) -> 0
+  fx.hidden = false;
+  fx.style.background = ty === 'fadewhite' ? '#fff' : ty === 'fadegrays' ? '#777' : '#000';
+  fx.style.opacity = (ty === 'fadeblack' || ty === 'fadewhite' ? k : k * .55).toFixed(3);
+  fx.dataset.name = '✨ ' + (TRANS_NAME[ty] || ty);
 }
 function bindClipTools(clip) {
   const redo = () => { commit(); layoutClips(); renderTimeline(); renderProps(); seek(T); };
@@ -1049,13 +1100,14 @@ function renderProps() {
       <div class="cropGrid">${['l', 't', 'r', 'b'].map(k => `<label>${{ l: 'Trái', t: 'Trên', r: 'Phải', b: 'Dưới' }[k]}
         <input type="number" min="0" max="45" step="1" id="kCrop_${k}" value="${Math.round((clip.crop?.[k] || 0) * 100)}"></label>`).join('')}</div>
       <div class="row"><button id="kLookReset">↺ Bỏ lật / xoay / crop</button></div>
+      ${transPanel(clip)}
       <div class="row"><button id="kSplit">✂ Tách tại đầu phát</button><button id="kDel">🗑 Xóa đoạn</button></div>
       <small class="muted">Kéo đoạn sang trái/phải để đổi thứ tự · kéo 2 mép để cắt bớt đầu/cuối. ${clip.kind === 'source' ? 'Phụ đề, giọng đọc, lớp che của đoạn này đi theo đoạn.' : ''}</small>`;
     const num = (id, k) => $(id).onchange = e => { clip[k] = clamp(+e.target.value, k === 'in' ? 0 : clip.in + .1, k === 'in' ? clip.out - .1 : srcMax(clip)); commit(); renderTimeline(); renderProps(); seek(T); };
     num('#kIn', 'in'); num('#kOut', 'out');
     if ($('#kVol')) { $('#kVol').oninput = e => { clip.volume = +e.target.value; }; $('#kVol').onchange = () => commit(); }
     $('#kSplit').onclick = () => splitClip(); $('#kDel').onclick = delSel;
-    bindClipTools(clip);
+    bindClipTools(clip); bindTrans(clip);
   } else if (curOf('txt')) {
     const t = curOf('txt'), col = (id, lbl, v) => `<div class="row"><label>${lbl}</label><input type="color" id="${id}" value="${v}"></div>`;
     el.innerHTML = `<b>🅣 Chữ / tiêu đề</b> <small class="muted">không đọc thành giọng</small>

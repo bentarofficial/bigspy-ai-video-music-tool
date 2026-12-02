@@ -154,7 +154,7 @@ def flatten_timeline(pid):
             vtrim = (f"trim=start={a:.3f},setpts=PTS-STARTPTS,trim=end_frame=1,tpad=stop_mode=clone:stop_duration={L:.3f}"
                      if frz else f"trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS")
             look = _look({**c, "speed": 1, "reverse": False}) if is_img else _look(c)
-            trim = ("" if is_img else vtrim) + look.lstrip(",")
+            trim = ",".join(x for x in ("" if is_img else vtrim, look.lstrip(",")) if x)
             trim = trim + "," if trim else ""
             bg = (f"[fb{j}]scale={max(CW // 8 // 2 * 2, 16)}:{max(CH // 8 // 2 * 2, 16)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop={max(CW // 8 // 2 * 2, 16)}:{max(CH // 8 // 2 * 2, 16)},boxblur=3:2,scale={CW}:{CH}:flags=bilinear[fbb{j}]"
                   if mode == "blur" else
@@ -167,8 +167,7 @@ def flatten_timeline(pid):
                           f"volume={float(c.get('volume', 1)):.2f},{AFMT}[pa{j}]")
             else:
                 fc.append(f"anullsrc=r=44100:cl=stereo,atrim=0:{L:.3f},{AFMT}[pa{j}]")
-            parts.append(f"[pv{j}][pa{j}]")
-        fc.append("".join(parts) + f"concat=n={len(clips)}:v=1:a=1[v][a]")
+        _join(fc, clips, 30, "[v]", "[a]")
         (d / "flatten.txt").write_text(";\n".join(fc), encoding="utf-8")
         name = f"source_tl{uuid.uuid4().hex[:6]}.mp4"
         media.run([*inputs, "-/filter_complex", "flatten.txt", "-map", "[v]", "-map", "[a]",
@@ -599,6 +598,45 @@ def _look(c):
     return ("," + ",".join(f)) if f else ""
 
 
+# Chuyển cảnh giữa 2 đoạn trên track chính (FFmpeg xfade). Lưu ở đoạn SAU: clip["tr"] = {"type", "dur"}.
+TRANSITIONS = {"fade", "fadeblack", "fadewhite", "dissolve", "fadegrays", "wipeleft", "wiperight", "wipeup", "wipedown",
+               "slideleft", "slideright", "slideup", "slidedown", "smoothleft", "smoothright", "smoothup", "smoothdown",
+               "coverleft", "coverright", "revealleft", "revealright", "circleopen", "circleclose", "radial", "rectcrop",
+               "diagtl", "diagbr", "horzopen", "vertopen", "zoomin", "pixelize", "hblur", "squeezeh", "squeezev",
+               "distance", "hlwind", "hrwind"}
+
+
+def _tr(clips, j):
+    """(kiểu, thời lượng) chuyển cảnh vào đoạn j, hoặc None. Không dài quá 3 giây / 90% đoạn trước."""
+    t = clips[j].get("tr") if j else None
+    if not t or t.get("type") not in TRANSITIONS:
+        return None
+    d = min(float(t.get("dur") or 0.5), 3.0, _clip_len(clips[j - 1]) * 0.9)
+    return (t["type"], d) if d >= 0.1 else None
+
+
+def _join(fc, clips, fps, vout, aout):
+    """Nối [pv*] / [pa*] thành 1 hình + 1 tiếng. Có chuyển cảnh: đoạn sau được đệm khung đầu đứng yên đúng d giây
+    rồi xfade đè lên d giây cuối của đoạn trước -> tổng thời lượng KHÔNG đổi, phụ đề / giọng đọc không bị lệch."""
+    n = len(clips)
+    fc.append("".join(f"[pa{j}]" for j in range(n)) + f"concat=n={n}:v=0:a=1{aout}")
+    if not any(_tr(clips, j) for j in range(n)):
+        fc.append("".join(f"[pv{j}]" for j in range(n)) + f"concat=n={n}:v=1:a=0{vout}")
+        return
+    for j in range(n):
+        fc.append(f"[pv{j}]fps={fps},settb=AVTB,format=yuv420p[pq{j}]")
+    cur, acc = "[pq0]", _clip_len(clips[0])
+    for j in range(1, n):
+        nxt, t = f"[xj{j}]" if j < n - 1 else vout, _tr(clips, j)
+        if t:
+            typ, d = t
+            fc.append(f"[pq{j}]tpad=start_mode=clone:start_duration={d:.3f}[pp{j}]")
+            fc.append(f"{cur}[pp{j}]xfade=transition={typ}:duration={d:.3f}:offset={acc - d:.3f}{nxt}")
+        else:
+            fc.append(f"{cur}[pq{j}]concat=n=2:v=1:a=0{nxt}")
+        cur, acc = nxt, acc + _clip_len(clips[j])
+
+
 AFMT = "aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo"
 
 
@@ -795,8 +833,7 @@ def export(pid, opts=None):
                     fc.append(f"[{k}:a]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS{rev}{tempo},volume={vol:.2f},{AFMT}[pa{j}]")
                 else:
                     fc.append(f"anullsrc=r=44100:cl=stereo,atrim=0:{L:.3f},{AFMT}[pa{j}]")
-            parts.append(f"[pv{j}][pa{j}]")
-        fc.append("".join(parts) + f"concat=n={len(clips)}:v=1:a=1[mv][ma]")
+        _join(fc, clips, fps, "[mv]", "[ma]")
 
         # ---- Tầng C: phụ đề (trên khung xuất, thời gian timeline) rồi sticker, track dưới vẽ trước ----
         mv = "[mv]"

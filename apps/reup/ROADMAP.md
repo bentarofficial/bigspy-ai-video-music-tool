@@ -47,12 +47,12 @@ Trạng thái: ✅ xong · 🚧 đang làm · ⬜ chưa làm
 - ⬜ Dự án đã trích xuất: tự tạo phụ đề cho clip thêm sau
 
 ## Giai đoạn 3 – Chuyển cảnh (FFmpeg `xfade`)
-- ⬜ Cơ bản: fade, fadeblack, fadewhite, dissolve
-- ⬜ Trượt/quét: slide*, wipe*, smooth*, cover/reveal
-- ⬜ Hình khối: circleopen/close, radial, rectcrop, diag*, horzopen/vertopen
-- ⬜ Kiểu CapCut: zoomin, pixelize, hblur, squeeze, distance
+- ✅ Cơ bản: fade, fadeblack, fadewhite, dissolve, fadegrays
+- ✅ Trượt/quét: slide*, wipe*, smooth*, cover/reveal
+- ✅ Hình khối: circleopen/close, radial, rectcrop, diag*, horzopen/vertopen
+- ✅ Kiểu CapCut: zoomin, pixelize, hblur, squeeze, distance, wind
 - ⬜ Tự làm: lắc máy, flash trắng, xoay, glitch
-- ⬜ Chỉnh thời lượng, "Áp dụng cho tất cả", "Ngẫu nhiên"
+- ✅ Chỉnh thời lượng, "Áp dụng cho tất cả", "Ngẫu nhiên", "Bỏ hết" (02/12/2026; tổng thời lượng không đổi – khung đầu đoạn sau đứng yên trong lúc chuyển; xem trước trên trình duyệt chỉ gần đúng: tối/sáng dần + nhãn tên)
 - ⬜ Kèm âm whoosh tùy chọn
 
 ## Giai đoạn 4 – Keyframe & hiệu ứng hình ảnh
