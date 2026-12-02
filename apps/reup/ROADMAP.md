@@ -27,9 +27,9 @@ Trạng thái: ✅ xong · 🚧 đang làm · ⬜ chưa làm
 - ⬜ Xuất nhiều phiên bản / nhiều dự án cùng lúc
 
 ## Giai đoạn 2 – Thao tác clip cơ bản
-- 🚧 Đổi tốc độ clip 0.25x–4x (`setpts` / `atempo`) – có code, xuất thử lần đầu FFmpeg lỗi, chưa kiểm xong
-- 🚧 Quay ngược (reverse), đóng băng khung hình (freeze frame) – như trên
-- 🚧 Crop, lật ngang/dọc, xoay 90° – như trên
+- ✅ Đổi tốc độ clip 0.25x–4x (`setpts` / `atempo`)
+- ✅ Quay ngược (reverse), đóng băng khung hình (freeze frame) – sửa lỗi FFmpeg treo vô hạn khi xuất (02/12/2026)
+- ✅ Crop, lật ngang/dọc, xoay 90°
 - ✅ Hoàn tác/làm lại nhiều bước (Ctrl+Z)
 - ⬜ Phím tắt đầy đủ kiểu Camtasia
 

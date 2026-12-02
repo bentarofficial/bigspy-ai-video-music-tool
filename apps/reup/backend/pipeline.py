@@ -773,12 +773,12 @@ def export(pid, opts=None):
                 fit(f"[sv{si}]{vtrim}{look}", j,
                     cv.get("fit", "blur"), cv.get("zoom", 1), cv.get("ox", 0), cv.get("oy", 0))
                 if frz:
-                    fc += [f"[so{si}]anullsink", f"[sva{si}]anullsink",
+                    fc += [f"[so{si}]anullsink", f"[sva{si}]atrim=end_sample=1,anullsink",
                            f"anullsrc=r=44100:cl=stereo,atrim=0:{L:.3f},{AFMT}[pa{j}]"]
                 else:
                     fc.append(f"[so{si}]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS{rev}{tempo},volume={vol:.2f}[pao{j}]")
                     if c.get("reverse"):         # giọng đọc không phát ngược -> câm phần giọng của đoạn này
-                        fc.append(f"[sva{si}]anullsink")
+                        fc.append(f"[sva{si}]atrim=end_sample=1,anullsink")
                         fc.append(f"[pao{j}]{AFMT}[pa{j}]")
                     else:
                         fc.append(f"[sva{si}]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS{tempo}[pav{j}]")
