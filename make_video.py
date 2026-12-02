@@ -70,7 +70,7 @@ def main() -> None:
     load_env()
     import os
 
-    p = argparse.ArgumentParser(description="AI Music Video Tool")
+    p = argparse.ArgumentParser(description="Bigspy AI Studio")
     p.add_argument("audio", nargs="?", help="file nhạc mp3/wav/m4a/flac")
     p.add_argument("--title", default="", help="tên bài hát hiện ở đầu video")
     p.add_argument("--subtitle-text", default="", help="dòng phụ dưới tên bài (ví dụ tên ca sĩ)")

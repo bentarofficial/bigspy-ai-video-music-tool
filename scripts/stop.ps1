@@ -1,4 +1,4 @@
-# Dung server va moi tien trinh con (render, whisper...) cua AI Music Video Tool.
+# Dung server va moi tien trinh con (render, whisper...) cua Bigspy AI Studio.
 $root = Split-Path -Parent $PSScriptRoot
 foreach ($f in '.server.pid') {
     $path = Join-Path $root $f
@@ -17,4 +17,4 @@ foreach ($port in $mine.Keys) {
         if ($cmd -and $cmd -like "*$($mine[$port])*") { taskkill /PID $_.OwningProcess /T /F 2>$null | Out-Null }
     }
 }
-Write-Host 'Da dung AI Music Video Tool.'
+Write-Host 'Da dung Bigspy AI Studio.'

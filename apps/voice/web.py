@@ -73,7 +73,7 @@ class _BrowserWindow:
 
 class _WebApi(vmain.Api):
     def check_update(self):
-        # Cập nhật đi theo bản Bigspy AI Video Music Tool, không tự cập nhật riêng tab này.
+        # Cập nhật đi theo bản Bigspy AI Studio, không tự cập nhật riêng tab này.
         return vmain._ok(available=False)
 
 
@@ -99,7 +99,7 @@ window.pywebview = { api: new Proxy({}, { get: (_, name) => async (...args) => {
 window.addEventListener('load', () => window.dispatchEvent(new Event('pywebviewready')));
 </script>"""
 
-app = FastAPI(title="Bigspy AI Voice Studio")
+app = FastAPI(title="Voice Studio")
 
 
 @app.get("/", include_in_schema=False)

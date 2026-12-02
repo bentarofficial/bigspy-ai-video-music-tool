@@ -1,4 +1,4 @@
-# AI Music Video Tool
+# Bigspy AI Studio
 
 <p align="center">
   <a href="https://github.com/bentarofficial/bigspy-ai-video-music-tool/releases/latest">
