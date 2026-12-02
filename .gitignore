@@ -23,3 +23,6 @@ start.bat
 stop.bat
 tiktok_token.json
 pixabay_history.json
+
+apps/reup/projects/
+apps/reup/exports/

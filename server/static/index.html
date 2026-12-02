@@ -26,7 +26,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#2c2c31;border-radius:8px}::-webkit-scrollbar-track{background:transparent}
 
 /* ---------- app shell ---------- */
-.app{display:flex;height:100vh}
+.app{display:flex;height:calc(100vh - 34px)}
 .app>aside{width:var(--w-side,264px);flex:none}
 .app>.create{width:var(--w-create,440px);flex:none}
 .app>.detail{flex:1;min-width:320px}
@@ -1428,5 +1428,6 @@ addEventListener('keydown', e => {
   addEventListener('resize', close);
 })();
 </script>
+<script src="/tabs.js"></script>
 </body>
 </html>

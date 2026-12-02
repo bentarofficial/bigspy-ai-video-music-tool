@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reup Douyin</title>
+<link rel="stylesheet" href="style.css?v=12">
+</head>
+<body>
+
+<!-- Màn hình danh sách dự án -->
+<section id="home">
+  <header class="bar"><b>🎬 Reup Douyin</b><span class="muted">Douyin → Vietsub + giọng Việt</span></header>
+  <div class="modes" id="modeBox">
+    <span class="muted">Chế độ dịch:</span>
+    <button data-mode="zh-vi" class="on">🇨🇳 Trung → Việt</button>
+    <button data-mode="en-vi">🇬🇧 Anh → Việt</button>
+    <button data-mode="vi-en">🇻🇳 Việt → Anh</button>
+  </div>
+  <div class="startRow">
+  <label id="drop" class="drop">
+    <input type="file" id="fileInput" accept="video/*" hidden>
+    <div>⬆️ Kéo thả video vào đây hoặc bấm để chọn</div>
+    <small class="muted" id="modeHint">1080×1920 hoặc 1920×1080 – app tự nhận khung hình</small>
+  </label>
+  <button id="newBlankBtn" class="drop newBlank" title="Tạo dự án trống để tự thêm video, cắt ghép">
+    <div class="plus">+</div><div>Dự án trống</div><small class="muted">Tự thêm video, cắt ghép</small>
+  </button>
+  </div>
+  <dialog id="blankDlg">
+    <form method="dialog" class="blankForm">
+      <b>Tạo dự án trống</b>
+      <label>Tên dự án <input id="blankName" placeholder="Dự án mới"></label>
+      <div class="ratioPick" id="blankRatio">
+        <button type="button" data-wh="1080x1920" class="on">📱 9:16<br><small>1080×1920</small></button>
+        <button type="button" data-wh="1920x1080">🖥 16:9<br><small>1920×1080</small></button>
+        <button type="button" data-wh="1080x1080">⬛ 1:1<br><small>1080×1080</small></button>
+        <button type="button" data-wh="1080x1350">▯ 4:5<br><small>1080×1350</small></button>
+      </div>
+      <div class="dlgBtns"><button value="cancel">Hủy</button><button id="blankOk" value="ok" class="primary">Tạo</button></div>
+    </form>
+  </dialog>
+  <div id="projectList" class="grid"></div>
+</section>
+
+<!-- Màn hình chỉnh sửa -->
+
+  <dialog id="exportDlg">
+    <form method="dialog" class="blankForm exportForm">
+      <b>Xuất video</b>
+      <div class="ratioPick" id="expPresets">
+        <button type="button" data-p="tiktok">📱 TikTok<br><small>1080p · 30fps</small></button>
+        <button type="button" data-p="youtube">▶ YouTube<br><small>1080p · cao</small></button>
+        <button type="button" data-p="reels">📘 Reels<br><small>1080p · vừa</small></button>
+        <button type="button" data-p="zalo">💬 Gửi Zalo<br><small>720p · nhẹ</small></button>
+      </div>
+      <label>Tên file <input id="expName" maxlength="80"></label>
+      <div class="expGrid">
+        <label>Độ phân giải <select id="expHeight">
+          <option value="0">Giữ nguyên</option><option value="480">480p</option><option value="720">720p</option>
+          <option value="1080">1080p</option><option value="1440">2K</option><option value="2160">4K</option></select></label>
+        <label>Chất lượng <select id="expQuality">
+          <option value="low">Thấp</option><option value="medium">Vừa</option>
+          <option value="high">Cao</option><option value="best">Rất cao</option></select></label>
+        <label>FPS <select id="expFps">
+          <option value="0">Giữ nguyên</option><option>24</option><option>25</option><option>30</option><option>50</option><option>60</option></select></label>
+        <label>Định dạng <select id="expFormat">
+          <option value="mp4">MP4 (H.264)</option><option value="hevc">MP4 (H.265, nhẹ hơn)</option>
+          <option value="webm">WebM</option><option value="mp3">Chỉ âm thanh (MP3)</option></select></label>
+        <label>Tốc độ mã hóa <select id="expSpeed">
+          <option value="fast">Nhanh</option><option value="balanced">Cân bằng</option><option value="small">Nén tốt (chậm)</option></select></label>
+        <label>Âm thanh <select id="expAbr">
+          <option value="128">128 kbps</option><option value="192">192 kbps</option><option value="320">320 kbps</option></select></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="expBurn" checked> Gắn cứng phụ đề vào video</label>
+      <label class="chk"><input type="checkbox" id="expSrt"> Xuất thêm file phụ đề .srt</label>
+      <label class="chk"><input type="checkbox" id="expLoud"> Chuẩn hóa âm lượng (-14 LUFS, chuẩn mạng xã hội)</label>
+      <small id="expEstimate" class="muted"></small>
+      <div class="dlgBtns"><button value="cancel">Hủy</button><button value="ok" class="primary">Xuất</button></div>
+    </form>
+  </dialog>
+<section id="editor" hidden>
+  <header class="bar">
+    <button id="backBtn">← Dự án</button>
+    <b id="projName"></b>
+    <span id="jobStatus" class="muted"></span>
+    <span class="spacer"></span>
+    <button id="undoBtn" title="Ctrl+Z">↶</button>
+    <button id="redoBtn" title="Ctrl+Y">↷</button>
+    <button id="exportBtn" class="primary">Xuất video</button>
+    <a id="downloadLink" class="primary btn" hidden download>⬇ Tải video</a>
+    <button id="openExportBtn" class="btn" hidden title="Mở thư mục exports">📂 Mở thư mục</button>
+  </header>
+
+  <div class="main">
+    <aside class="pane side" id="paneMedia" data-default="260">
+      <div class="phead"><b>📁 Media</b><span class="spacer"></span>
+        <button class="pbtn" data-toggle="paneMedia" title="Thu gọn / mở rộng"></button></div>
+      <div class="pbody">
+        <div class="mtabs"><button class="on">Dự án</button></div>
+        <label class="mimport">⬆ Nhập file (video, ảnh, âm thanh)<input type="file" id="mediaInput" multiple hidden accept="video/*,audio/*,image/*"></label>
+        <div id="mediaList" class="mlist"></div>
+        <small class="muted mhint">Kéo file xuống timeline: video/ảnh → Video chính, ảnh → Sticker, âm thanh → track âm thanh.</small>
+      </div>
+    </aside>
+    <div class="split v" data-pane="paneMedia" data-dir="1" title="Kéo để đổi độ rộng · bấm đúp để về mặc định"></div>
+
+    <div class="stage-wrap">
+      <div id="stage" class="stage">
+        <canvas id="bgcanvas" class="bgc" width="96" height="96"></canvas>
+        <div id="srcbox" class="srcbox"><video id="video" playsinline></video><div id="overlays"></div></div>
+        <video id="video2" class="media2" playsinline hidden></video>
+        <img id="img2" class="media2" hidden alt="">
+        <div id="stickers"></div>
+        <div id="subbg" class="subbg" hidden></div>
+        <div id="subtitle" class="subtitle"></div>
+        <div id="texts"></div>
+        <div id="safezone" class="safezone" hidden></div>
+      </div>
+      <div class="controls">
+        <button id="playBtn">▶</button>
+        <span id="timeLbl">0:00.0</span>
+        <span class="spacer"></span>
+        <select id="ratioSel" title="Khung hình video xuất"></select>
+        <label><input type="checkbox" id="safeChk"> Vùng an toàn</label>
+      </div>
+    </div>
+
+    <div class="split v" data-pane="paneProps" data-dir="-1" title="Kéo để đổi độ rộng · bấm đúp để về mặc định"></div>
+    <aside class="panel pane side" id="paneProps" data-default="340">
+      <div class="phead"><b>⚙ Thuộc tính</b><span class="spacer"></span>
+        <button class="pbtn" data-toggle="paneProps" title="Thu gọn / mở rộng"></button></div>
+      <div class="pbody">
+      <div class="tabs">
+        <button data-tab="props" class="on">Thuộc tính</button>
+        <button data-tab="chars">Nhân vật</button>
+        <button data-tab="style">Phụ đề</button>
+        <button data-tab="audio">Âm lượng</button>
+        <button data-tab="canvas">Khung hình</button>
+      </div>
+      <div id="tab-props" class="tab"></div>
+      <div id="tab-chars" class="tab" hidden></div>
+      <div id="tab-style" class="tab" hidden></div>
+      <div id="tab-audio" class="tab" hidden></div>
+      <div id="tab-canvas" class="tab" hidden></div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="split h" data-pane="paneTimeline" data-dir="-1" title="Kéo để đổi chiều cao · bấm đúp để về mặc định"></div>
+  <section class="pane" id="paneTimeline" data-default="300">
+  <div class="phead"><b>🎞 Timeline</b><span class="spacer"></span>
+    <button class="pbtn" data-toggle="paneTimeline" title="Thu gọn / mở rộng"></button></div>
+  <div class="pbody">
+  <div class="tl-tools">
+    <button id="splitClipBtn" title="Tách đoạn video tại đầu phát (S)">✂ Tách video</button>
+    <button id="splitSegBtn" title="Tách câu phụ đề đang chọn tại đầu phát (Shift+S)">✂ Tách câu</button>
+    <button id="delBtn" title="Delete">🗑 Xóa</button>
+    <button id="groupBtn" title="Nhóm các khối đang chọn (Ctrl+G) – Ctrl/Shift + nhấp để chọn nhiều">🔗 Nhóm</button>
+    <button id="ungroupBtn" title="Bỏ nhóm (Ctrl+Shift+G)">⛓ Bỏ nhóm</button>
+    <span class="sep"></span>
+    <button id="extractSubsBtn" class="primary" hidden title="Ghép track video chính thành video gốc rồi tự nhận dạng giọng, dịch, đọc giọng">🎙 Trích xuất phụ đề</button>
+    <button id="addSegBtn">＋ Phụ đề</button>
+    <button id="addCoverBtn">＋ Lớp che mờ</button>
+    <button id="addTextBtn" title="Chữ / tiêu đề tự nhập – không đọc thành giọng">＋ Chữ / tiêu đề</button>
+    <span class="sep"></span>
+    <label class="muted" title="Khi tách video, điểm cắt tự hít vào khoảng lặng giữa 2 câu (giữ Alt để tắt)"><input type="checkbox" id="snapChk" checked> Hít khoảng lặng</label>
+    <label class="muted" title="Chèn / xóa / cắt đoạn trên track Video chính thì sticker, chữ, âm thanh phía sau tự lùi theo. Track bị 🔒 khóa sẽ đứng yên."><input type="checkbox" id="rippleChk" checked> Tự đẩy theo video</label>
+    <span class="spacer"></span>
+    <span class="muted" title="Ctrl + lăn chuột trên timeline để phóng to/thu nhỏ">🔍</span><input type="range" id="zoom" min="10" max="400" value="60">
+  </div>
+  <div id="timeline" class="timeline">
+    <div id="tlInner" class="tl-inner">
+      <div class="track rrow"><span class="tname corner"></span><div id="ruler" class="ruler lane"></div></div>
+      <div id="tracks"></div>
+      <div id="playhead" class="playhead"></div>
+      <div id="dropMark" class="dropmark" hidden></div>
+    </div>
+  </div>
+  </div>
+  </section>
+</section>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/tabs.js"></script>
+<script src="app.js?v=14"></script>
+</body>
+</html>

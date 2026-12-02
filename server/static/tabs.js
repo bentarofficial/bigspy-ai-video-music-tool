@@ -1,0 +1,20 @@
+// Thanh tab dùng chung cho mọi công cụ. Thêm công cụ mới: thêm 1 dòng vào TABS.
+(() => {
+  const TABS = [
+    {name: 'Reup Douyin', icon: '🎬', href: '/reup/'},
+    {name: 'Music Video', icon: '🎵', href: '/'},
+  ];
+  const here = location.pathname;
+  const cur = TABS.reduce((b, t) => (here.startsWith(t.href) && (!b || t.href.length > b.href.length) ? t : b), null);
+  const bar = document.createElement('nav');
+  bar.id = 'appTabs';
+  bar.innerHTML = TABS.map((t) => `<a href="${t.href}" class="${t === cur ? 'on' : ''}">${t.icon} ${t.name}</a>`).join('');
+  const st = document.createElement('style');
+  st.textContent = `#appTabs{position:fixed;top:0;left:0;right:0;height:34px;z-index:99999;display:flex;gap:2px;padding:0 8px;align-items:flex-end;background:#0c0c0f;border-bottom:1px solid #2a2a30;font:13px system-ui,sans-serif}
+#appTabs a{padding:7px 16px;color:#9a9aa5;text-decoration:none;border-radius:8px 8px 0 0}
+#appTabs a:hover{color:#fff;background:#1a1a1f}
+#appTabs a.on{color:#fff;background:#1f1f25;font-weight:600}
+html{scroll-padding-top:34px}body{margin-top:34px!important}`;
+  document.head.appendChild(st);
+  document.body.prepend(bar);
+})();

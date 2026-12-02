@@ -1806,3 +1806,30 @@ def send_tiktok(job_id: str, body: dict | None = None):
     set_state({"state": "starting"})
     threading.Thread(target=run, daemon=True).start()
     return {"ok": True}
+
+
+# ---------- các công cụ gộp chung (mỗi tab trên thanh tab là một app) ----------
+TABS_JS = STATIC / "tabs.js"
+
+
+@app.get("/tabs.js")
+def tabs_js():
+    return FileResponse(TABS_JS, media_type="application/javascript", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/reup", include_in_schema=False)
+def _reup_slash():
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/reup/")
+
+
+from apps.reup.backend.app import app as reup_app  # noqa: E402
+
+app.mount("/reup", reup_app)
+
+
+@app.get("/files/{rest:path}", include_in_schema=False)
+def _reup_old_files(rest: str):
+    """Dự án Reup cũ lưu link dạng /files/... -> chuyển sang /reup/files/..."""
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(f"/reup/files/{rest}")
