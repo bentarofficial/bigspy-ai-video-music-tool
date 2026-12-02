@@ -3,6 +3,7 @@
 Only files inside data_dir() are served, and only on 127.0.0.1 with a random token.
 """
 import mimetypes
+import os
 import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,7 +13,13 @@ from urllib.parse import parse_qs, quote, urlparse
 from .paths import data_dir
 
 TOKEN = secrets.token_urlsafe(16)
-ROOT = data_dir().resolve()
+
+
+def _root() -> Path:
+    """Resolve each time: on a sandboxed (MSIX) Windows profile, %LOCALAPPDATA% only resolves to its
+    redirected location once the folder exists, so a path resolved at import can differ from later ones."""
+    return data_dir().resolve()
+
 _server = None
 
 
@@ -26,8 +33,10 @@ class _Handler(BaseHTTPRequestHandler):
         if u.path != "/f" or q.get("t", [""])[0] != TOKEN:
             return self.send_error(403)
         try:
-            p = (ROOT / q.get("p", [""])[0]).resolve()
-            p.relative_to(ROOT)
+            rel = Path(q.get("p", [""])[0])
+            if rel.is_absolute() or rel.drive or ".." in rel.parts:
+                raise ValueError(rel)
+            p = data_dir() / rel  # not resolved: on a sandboxed profile resolve() jumps to the redirected copy
         except Exception:
             return self.send_error(403)
         if not p.is_file():
@@ -74,7 +83,17 @@ def start():
 
 def url_for(path) -> str:
     """URL for a file in data_dir() (cache-busted by mtime)."""
-    p = Path(path).resolve()
-    rel = p.relative_to(ROOT).as_posix()
+    p = Path(path)
+    rel = None
+    for base, q in ((data_dir(), p), (_root(), p.resolve())):
+        try:
+            rel = q.relative_to(base).as_posix()
+            break
+        except ValueError:
+            pass
+    if rel is None:  # sandboxed profile: compare after resolving the parts that differ in spelling only
+        rel = Path(os.path.relpath(os.path.realpath(p), os.path.realpath(data_dir()))).as_posix()
+        if rel.startswith(".."):
+            raise ValueError(f"{p} is outside {data_dir()}")
     v = p.stat().st_mtime_ns if p.exists() else 0  # ns: preview files are rewritten several times a second
     return f"http://127.0.0.1:{start()}/f?t={TOKEN}&p={quote(rel)}&v={v}"
