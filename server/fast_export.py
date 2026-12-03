@@ -106,33 +106,80 @@ def _mask(path: Path, w: int, h: int, core: tuple, f: float):
     Image.fromarray((m * 255).astype("uint8"), "L").save(path)
 
 
+def _src_hash(remotion_dir: Path) -> str:
+    """Mã của mã nguồn Remotion (đổi code vẽ chữ -> đóng gói & ảnh đệm cũ tự hết hiệu lực)."""
+    import hashlib
+    h = hashlib.sha1()
+    for f in sorted((remotion_dir / "src").rglob("*")):
+        if f.is_file():
+            h.update(str(f.relative_to(remotion_dir)).encode()); h.update(f.read_bytes())
+    return h.hexdigest()[:12]
+
+
+def _text_bundle(remotion_dir: Path, key: str, log) -> Path:
+    """Đóng gói Remotion 1 lần (public rỗng – vẽ chữ không cần file media), dùng lại cho mọi lần xuất sau."""
+    root = remotion_dir / ".text_cache"
+    b = root / f"bundle_{key}"
+    if (b / "index.html").exists():
+        return b
+    import shutil
+    for old in root.glob("bundle_*"):
+        shutil.rmtree(old, ignore_errors=True)
+    empty = root / "empty_public"
+    empty.mkdir(parents=True, exist_ok=True)
+    tmp = root / f"tmp_{key}"
+    shutil.rmtree(tmp, ignore_errors=True)
+    p = subprocess.run(f'npx remotion bundle src/index.ts --out-dir="{tmp}" --public-dir="{empty}" --log=error',
+                       cwd=remotion_dir, shell=True, stdout=log, stderr=subprocess.STDOUT, creationflags=NOWIN)
+    if p.returncode != 0 or not (tmp / "index.html").exists():
+        raise RuntimeError("Đóng gói Remotion lỗi")
+    tmp.rename(b)
+    return b
+
+
 def text_stills(tl: dict, texts: list, work: Path, remotion_dir: Path, public: Path, log) -> list:
-    """Mỗi khối chữ -> 1 PNG trong suốt cỡ khung hình (Remotion TextSheet, 1 lần chạy cho tất cả)."""
+    """Mỗi khối chữ -> PNG trong suốt đã cắt về vùng có chữ + vị trí (x, y).
+    Ảnh được nhớ theo nội dung khối chữ: xuất lại mà chữ không đổi thì không phải chạy Remotion."""
     if not texts:
         return []
-    out = work / "texts"
-    out.mkdir(parents=True, exist_ok=True)
-    for f in out.glob("*.png"):
-        f.unlink()
-    props = work / "texts.props.json"
-    props.write_text(json.dumps({"width": tl["width"], "height": tl["height"], "clips": texts}, ensure_ascii=False), encoding="utf-8")
-    cmd = (f'npx remotion render src/index.ts TextSheet "{out}" --sequence --image-format=png --props="{props}" '
-           f'--public-dir="{public}" --log=error')
-    p = subprocess.run(cmd, cwd=remotion_dir, shell=True, stdout=log, stderr=subprocess.STDOUT, creationflags=NOWIN)
-    files = sorted(out.glob("*.png"), key=lambda f: int("".join(ch for ch in f.stem if ch.isdigit()) or 0))
-    if p.returncode != 0 or len(files) != len(texts):
-        raise RuntimeError("Vẽ chữ lỗi (Remotion TextSheet)")
+    import hashlib
+    import shutil
     from PIL import Image
-    res = []
-    for f in files:     # cắt về vùng có chữ -> đè ảnh nhỏ thay vì cả khung hình (nhanh hơn nhiều)
-        im = Image.open(f)
-        bb = im.getchannel("A").getbbox() or (0, 0, 2, 2)
-        x0, y0 = bb[0] // 2 * 2, bb[1] // 2 * 2
-        x1, y1 = min(-(-bb[2] // 2) * 2, im.width), min(-(-bb[3] // 2) * 2, im.height)
-        cf = f.with_name("c_" + f.name)
-        im.crop((x0, y0, max(x1, x0 + 2), max(y1, y0 + 2))).save(cf)
-        res.append((cf, (x0, y0)))
-    return res
+    key = _src_hash(remotion_dir)
+    cache = remotion_dir / ".text_cache" / "png"
+    cache.mkdir(parents=True, exist_ok=True)
+
+    def ck(c):      # vị trí trên timeline / id / track không ảnh hưởng hình chữ
+        d = {k: v for k, v in c.items() if k not in ("start", "id", "track")}
+        raw = json.dumps([key, tl["width"], tl["height"], d], ensure_ascii=False, sort_keys=True)
+        return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:20]
+
+    keys = [ck(c) for c in texts]
+    meta = lambda k: cache / f"{k}.json"
+    miss = list(dict.fromkeys(k for k in keys if not meta(k).exists()))
+    if miss:
+        todo = [texts[keys.index(k)] for k in miss]
+        out = work / "texts"
+        shutil.rmtree(out, ignore_errors=True)
+        out.mkdir(parents=True, exist_ok=True)
+        props = work / "texts.props.json"
+        props.write_text(json.dumps({"width": tl["width"], "height": tl["height"], "clips": todo}, ensure_ascii=False), encoding="utf-8")
+        bundle = _text_bundle(remotion_dir, key, log)
+        cmd = (f'npx remotion render "{bundle}" TextSheet "{out}" --sequence --image-format=png --props="{props}" '
+               f'--log=error')
+        p = subprocess.run(cmd, cwd=remotion_dir, shell=True, stdout=log, stderr=subprocess.STDOUT, creationflags=NOWIN)
+        files = sorted(out.glob("*.png"), key=lambda f: int("".join(ch for ch in f.stem if ch.isdigit()) or 0))
+        if p.returncode != 0 or len(files) != len(todo):
+            raise RuntimeError("Vẽ chữ lỗi (Remotion TextSheet)")
+        for k, f in zip(miss, files):     # cắt về vùng có chữ -> đè ảnh nhỏ thay vì cả khung hình
+            im = Image.open(f)
+            bb = im.getchannel("A").getbbox() or (0, 0, 2, 2)
+            x0, y0 = bb[0] // 2 * 2, bb[1] // 2 * 2
+            x1, y1 = min(-(-bb[2] // 2) * 2, im.width), min(-(-bb[3] // 2) * 2, im.height)
+            im.crop((x0, y0, max(x1, x0 + 2), max(y1, y0 + 2))).save(cache / f"{k}.png")
+            meta(k).write_text(json.dumps([x0, y0]), encoding="utf-8")
+    print(f"[fast] ảnh chữ: {len(texts)} khối, vẽ mới {len(miss)}", flush=True)
+    return [(cache / f"{k}.png", tuple(json.loads(meta(k).read_text(encoding="utf-8")))) for k in keys]
 
 
 def build(tl: dict, public: Path, work: Path, out: Path, remotion_dir: Path, opts: dict, log) -> list[str]:
