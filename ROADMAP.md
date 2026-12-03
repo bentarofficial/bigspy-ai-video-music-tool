@@ -66,6 +66,10 @@ Ghi chú: các mục cũ về v1.0.4 và README đã được đối chiếu, c�
 - [ ] **Xuất video bằng ffmpeg trực tiếp** cho timeline đơn giản (cắt, ghép, chữ, nhạc) để nhanh gần CapCut. Remotion hiện chỉ ~5–6 khung/giây ở 1080p (máy không có GPU NVIDIA). Việc lớn, làm khi người dùng yêu cầu.
 
 ### Cần kiểm tra
+- [ ] **Xuất nhanh bằng FFmpeg** (`server/fast_export.py`, `4971996`): mới chạy code trực tiếp; cần bấm Xuất từ Studio trong app và thử timeline do MV agent dựng (ảnh nền mờ + fade).
+- [ ] **Vị trí ô che phụ đề gốc**: phụ đề tiếng Trung vẫn lộ một phần phía trên ô che mờ (cả Remotion và FFmpeg) – cần sửa cách đặt ô che.
+- [ ] **Lưu mẫu xuất / Chỉ xuất một đoạn** (`122dc66`, `bc284d3`): chưa mở hộp thoại trong app và chưa xuất thật.
+- [ ] **Nút Huỷ xuất** trong Studio: chưa bấm thử trong app thật.
 - [ ] **Hàng chờ dự án**: mới thử logic với tiến trình giả; cần tạo 2–3 video thật liên tiếp và xuất video khi đang tạo.
 - [ ] **Nút "⬇ Tải đoạn nhạc"** (`/api/cut-audio`): endpoint đã trả WAV hợp lệ với mẫu giả lập; vẫn cần bấm thử trong app sau khi khởi động lại server.
 - [ ] **Chạy lại từ chỗ lỗi / Tiếp tục** (v1.0.36, `resume_job` trong `server/app.py`): chưa xác nhận người dùng chạy lại thành công dự án "Tình như lá bay xa".
