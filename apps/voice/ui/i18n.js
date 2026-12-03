@@ -108,6 +108,7 @@ const EN = {
   "Chỉ clone giọng của chính bạn hoặc của người đã đồng ý. Không dùng giọng tổng hợp để mạo danh, lừa đảo hay gây hiểu nhầm. File tạo ra có gắn dấu nhận biết (watermark) không nghe thấy, giúp phát hiện đây là giọng tổng hợp.":
     "Only clone your own voice or the voice of someone who has agreed. Never use synthetic voices to impersonate, deceive or mislead. Generated files carry an inaudible watermark that identifies them as synthetic speech.",
   "Ghi công": "Credits",
+  "Giọng đọc AI tiếng Việt": "Vietnamese AI voices",
   "Voice Studio là phần mềm mã nguồn mở theo giấy phép": "Voice Studio is open-source software under the",
   ": bạn được dùng, sửa và chia sẻ miễn phí; ai phát hành lại (kể cả bản đã sửa) phải công khai mã nguồn theo cùng giấy phép.":
     " licence: you may use, modify and share it for free; anyone who redistributes it (including modified versions) must publish the source under the same licence.",
