@@ -1779,6 +1779,15 @@ def export_timeline(job_id: str, body: dict):
             flags.append(f"--x264-preset={X264.get(o.get('speed'), 'veryfast')}")
     if int(o.get("abr") or 0) in {128, 192, 320}:
         flags.append(f"--audio-bitrate={int(o['abr'])}k")
+    rg = o.get("range")
+    if isinstance(rg, list) and len(rg) == 2:  # chỉ xuất một đoạn (giây) -> --frames=đầu-cuối (tính cả khung cuối)
+        try:
+            fr = render_tl.get("fps") or tl.get("fps") or 30
+            a, b = max(0, round(float(rg[0]) * fr)), round(float(rg[1]) * fr) - 1
+            if b > a:
+                flags.append(f"--frames={a}-{b}")
+        except (TypeError, ValueError):
+            pass
 
     EXPORTS.mkdir(exist_ok=True)
     base = _safe_name(o.get("name") or read_meta(d).get("exportName") or read_meta(d).get("title") or job_id)

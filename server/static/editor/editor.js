@@ -1639,7 +1639,7 @@ function exportProgress(log) {
 async function exportVideo(opts) {
   if (!TL.clips.length) return toast('Timeline đang trống');
   P()?.pause();
-  modal(`<h3>⬆ Xuất video</h3><p>${TL.width}×${TL.height} · ${TL.fps} fps · ${fmt(duration())}</p>
+  modal(`<h3>⬆ Xuất video</h3><p>${TL.width}×${TL.height} · ${TL.fps} fps · ${opts.range ? `đoạn ${fmt(opts.range[0])} → ${fmt(opts.range[1])}` : fmt(duration())}</p>
     <div class="bar"><i id="xbar"></i></div><p id="xmsg" style="color:var(--mute)">Đang khởi động Remotion…</p>
     <div class="btnrow" id="xbtns"><button class="ghost" id="xstop">■ Huỷ xuất</button><button class="ghost" id="xclose">Ẩn</button></div>`);
   $('#xclose').onclick = closeModal;
@@ -2000,13 +2000,34 @@ async function exportDialog() {
       <label>Tốc độ mã hoá ${sel_('xs', [['fast', 'Nhanh'], ['balanced', 'Cân bằng'], ['small', 'Nén tốt (chậm)']], o.speed)}</label>
       <label>Âm thanh ${sel_('xa', [[128, '128 kbps'], [192, '192 kbps'], [320, '320 kbps']], o.abr)}</label>
     </div>
+    <div class="xgrid">
+      <label>Đoạn xuất <select id="xr"><option value="all">Toàn bộ video</option><option value="part">Chỉ một đoạn…</option></select></label>
+      <label id="xrr" hidden>Từ – đến <span style="display:flex;gap:4px;align-items:center">
+        <input id="xr1" style="width:72px" title="Bắt đầu (phút:giây)"><button type="button" class="ghost" id="xr1p" title="Lấy vị trí đầu phát">⏵</button>–
+        <input id="xr2" style="width:72px" title="Kết thúc (phút:giây)"><button type="button" class="ghost" id="xr2p" title="Lấy vị trí đầu phát">⏵</button></span></label>
+    </div>
     <p class="hint" id="xest"></p>
     <div class="btnrow" style="justify-content:flex-end"><button class="ghost" id="xsavep" style="margin-right:auto" title="Lưu các lựa chọn hiện tại thành mẫu riêng">💾 Lưu làm mẫu</button><button class="ghost" id="xcancel">Huỷ</button><button class="primary" id="xgo">Xuất</button></div>`);
   const read = () => ({name: $('#xname').value.trim(), height: +$('#xh').value, quality: $('#xq').value, fps: +$('#xf').value, format: $('#xfmt').value, speed: $('#xs').value, abr: +$('#xa').value});
+  // đoạn xuất: mặc định là khoảng các clip đang chọn, không chọn gì thì đầu phát -> hết video
+  const parseT = (x) => { const m = String(x).trim().replace(',', '.').split(':').map(Number); return m.some(isNaN) ? NaN : m.reduce((a, b) => a * 60 + b, 0); };
+  const range = () => {
+    if ($('#xr').value !== 'part') return null;
+    const a = Math.max(0, parseT($('#xr1').value)), b = Math.min(duration(), parseT($('#xr2').value));
+    return isNaN(a) || isNaN(b) || b - a < 0.1 ? 'bad' : [q(a), q(b)];
+  };
+  const pick = TL.clips.filter((c) => sel.has(c.id));
+  $('#xr1').value = fmt(pick.length ? Math.min(...pick.map((c) => c.start)) : (T < duration() - 0.5 ? T : 0));
+  $('#xr2').value = fmt(pick.length ? Math.max(...pick.map((c) => c.start + c.dur)) : duration());
+  $('#xr').addEventListener('change', () => { $('#xrr').hidden = $('#xr').value !== 'part'; });
+  $('#xr1p').onclick = () => { $('#xr1').value = fmt(T); est(); };
+  $('#xr2p').onclick = () => { $('#xr2').value = fmt(T); est(); };
+  $('#xr1').oninput = $('#xr2').oninput = () => est();
   const est = () => {   // ước tính dung lượng thô theo bitrate
     const v = read(), hgt = v.height || short, mbps = {low: 2.5, medium: 5, high: 8, best: 14}[v.quality] * Math.pow(hgt / 1080, 1.6) * (v.format === 'hevc' ? 0.6 : 1);
-    const sizeMB = ((v.format === 'mp3' ? 0 : mbps) + v.abr / 1000) * duration() / 8;
-    $('#xest').textContent = `Ước tính ≈ ${sizeMB < 1 ? sizeMB.toFixed(2) : sizeMB.toFixed(1)} MB · ${fmt(duration())}`;
+    const r = range(); if (r === 'bad') { $('#xest').textContent = '⚠ Đoạn xuất chưa hợp lệ (nhập phút:giây, điểm cuối phải sau điểm đầu)'; return; }
+    const len = r ? r[1] - r[0] : duration(), sizeMB = ((v.format === 'mp3' ? 0 : mbps) + v.abr / 1000) * len / 8;
+    $('#xest').textContent = `Ước tính ≈ ${sizeMB < 1 ? sizeMB.toFixed(2) : sizeMB.toFixed(1)} MB · ${fmt(len)}${r ? ` (đoạn ${fmt(r[0])} → ${fmt(r[1])})` : ''}`;
   };
   $$('#mbox select').forEach((x) => (x.onchange = est)); est();
   const usePreset = (p, b) => {
@@ -2037,7 +2058,7 @@ async function exportDialog() {
     try { mine = (await saveXPrefs({presets: list})).presets; drawMine(); toast(`💾 Đã lưu mẫu "${name}"`); } catch (er) { toast(er.message); }
   };
   $('#xcancel').onclick = closeModal;
-  $('#xgo').onclick = () => { const v = read(); saveXPrefs({last: v}).catch(() => {}); META.exportName = v.name || META.exportName; exportVideo(v); };
+  $('#xgo').onclick = () => { const v = read(), r = range(); if (r === 'bad') return toast('Đoạn xuất chưa hợp lệ'); saveXPrefs({last: v}).catch(() => {}); if (r) v.range = r; META.exportName = v.name || META.exportName; exportVideo(v); };
 }
 
 function bindPhase2() {
