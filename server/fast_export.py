@@ -46,6 +46,20 @@ def eligible(tl: dict) -> str | None:
     return None
 
 
+def qsv_enc(opts: dict) -> list | None:
+    """Tham số mã hoá Intel Quick Sync tương ứng x264 (None = máy không có / chọn "Nén tốt")."""
+    enc = opts.get("enc") or []
+    if os.environ.get("NO_HW_ENCODE") or "-crf" not in enc or enc[enc.index("-preset") + 1] == "medium":
+        return None
+    try:
+        ok = subprocess.run([FFMPEG, "-v", "error", "-f", "lavfi", "-i", "color=s=256x256:d=0.2", "-c:v", "h264_qsv", "-f", "null", "-"],
+                            capture_output=True, timeout=20, creationflags=NOWIN).returncode == 0
+    except Exception:  # noqa: BLE001
+        ok = False
+    q = int(enc[enc.index("-crf") + 1]) + 1     # global_quality ~ crf + 1 cho cùng độ nét
+    return ["-c:v", "h264_qsv", "-preset", "medium", "-global_quality", str(q), "-look_ahead", "0"] if ok else None
+
+
 def cut(tl: dict, a: float, b: float) -> dict:
     """Chỉ xuất một đoạn [a, b] (giây): giữ các clip chạm đoạn, cắt đầu/đuôi, dời về 0."""
     out = []
@@ -281,8 +295,16 @@ if __name__ == "__main__":   # python fast_export.py spec.json  (chạy nền t�
     work = Path(spec["work"]); work.mkdir(parents=True, exist_ok=True)
     try:
         cmd = build(tl, Path(spec["public"]), work, Path(spec["out"]), Path(spec["remotion"]), spec.get("opts") or {}, sys.stdout)
-        print("[fast] ffmpeg xuất nhanh…", flush=True)
-        rc = subprocess.run(cmd, stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=NOWIN).returncode
+        rc, hw = 1, qsv_enc(spec.get("opts") or {})
+        if hw:   # mã hoá bằng GPU Intel (Quick Sync): nhanh ~3 lần x264 trên CPU, chất lượng gần như như nhau
+            i = cmd.index("-c:v")
+            print("[fast] ffmpeg xuất nhanh (Intel Quick Sync)…", flush=True)
+            rc = subprocess.run(cmd[:i] + hw + cmd[i + 6:], stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=NOWIN).returncode
+            if rc:
+                print("[fast] Quick Sync lỗi -> mã hoá bằng CPU (x264)", flush=True)
+        if rc:
+            print("[fast] ffmpeg xuất nhanh…", flush=True)
+            rc = subprocess.run(cmd, stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=NOWIN).returncode
     except Exception as e:  # noqa: BLE001
         print(f"[fast] lỗi: {e}", flush=True)
         rc = 1
