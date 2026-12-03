@@ -1166,18 +1166,15 @@ function addCover() {
 const aiLog = [];
 const aiSave = (...messages) => apiCall(`/api/jobs/${JOB}/ai-chat`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({messages})}).catch(() => {});
 apiCall(`/api/jobs/${JOB}/ai-chat`).then((c) => { if (Array.isArray(c) && c.length) { aiLog.unshift(...c); drawAILog(); } }).catch(() => {});
-const AI_EXAMPLES = ['Đổi màu phụ đề sang vàng, viền đen dày hơn', 'Thêm chuyển cảnh mờ chéo 0.6s cho mọi clip', 'Áp bộ lọc ấm, tăng tương phản nhẹ', 'Làm tối các video 30%', 'Thêm tiêu đề 3 giây đầu', 'Phụ đề sai lời, tra lời bài hát và sửa lại cho đúng', 'Phụ đề chạy trước giọng hát, đồng bộ lại', 'Đổi hết cảnh sang biển hoàng hôn', 'Đưa cảnh cuối lên đầu', 'Kéo dài câu phụ đề đầu thêm 1 giây', 'Xuất video TikTok rồi đăng'];
 function renderAI(box) {
   box.innerHTML = `<h3>Sửa bằng AI</h3>
     <div class="ailog" id="aiLog"></div>
-    <div class="aiex">${AI_EXAMPLES.map((x) => `<button class="ghost" data-aiex="${esc(x)}">${esc(x)}</button>`).join('')}</div>
     <div class="aiatt" id="aiAtt" hidden></div>
     <textarea id="aiIn" rows="3" placeholder="Mô tả thay đổi bạn muốn, có thể dán (Ctrl+V) hoặc kéo ảnh chụp lỗi vào đây… (Ctrl+Enter để gửi)"></textarea>
     <input type="file" id="aiFile" accept="image/png,image/jpeg,image/webp" multiple hidden>
     <div class="btnrow"><button class="ghost" id="aiPick" title="Đính kèm ảnh chụp chỗ bị lỗi">📎 Ảnh</button><button class="ghost" id="aiSend">✦ Gửi cho AI</button><button class="ghost" id="aiLyrics" title="Tra lời bài hát trên mạng, đối chiếu và sửa chữ phụ đề sai (giữ thời gian karaoke). Nếu ô bên trên có lời bài hát thì dùng lời đó.">🔎 Tra & sửa lời phụ đề</button></div>
     <p class="hint">AI đọc timeline hiện tại (và clip đang chọn) rồi tự chỉnh. Không ưng thì Hoàn tác (Ctrl+Z).</p>`;
   drawAILog();
-  $$('[data-aiex]', box).forEach((b) => (b.onclick = () => { $('#aiIn').value = b.dataset.aiex; $('#aiIn').focus(); }));
   $('#aiSend').onclick = () => sendAI();
   $('#aiLyrics').onclick = () => sendAI(true);
   $('#aiIn').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) sendAI(); };

@@ -767,7 +767,7 @@ def restore_clips(srcs) -> int:
     load_env()
     key = os.environ.get("PIXABAY_API_KEY", "")
     if not key:
-        raise HTTPException(400, "Clip của dự án đã bị dọn, cần kết nối Pixabay (Cài đặt) để tải lại.")
+        raise HTTPException(400, "Clip của dự án đã bị dọn, cần kết nối Pixabay (⚙ Cài đặt → Kho cảnh quay) để tải lại.")
     from musicvideo.pixabay import Pixabay
     px, n = Pixabay(key, CACHE_DIR, CLIPS_DIR), 0
     for vid in missing:
@@ -934,7 +934,7 @@ def ai_edit(job_id: str, body: dict):
     if not req or not isinstance(tl, dict):
         raise HTTPException(400, "Thiếu câu lệnh hoặc timeline")
     if not llm.available():
-        raise HTTPException(400, "Chưa kết nối Claude CLI hay Codex CLI (vào Cài đặt > Kết nối)")
+        raise HTTPException(400, "Chưa kết nối Claude CLI hay Codex CLI (⚙ Cài đặt → Dịch vụ AI)")
     prompt = (AI_EDIT_PROMPT.replace("{timeline}", json.dumps(_compact_timeline(tl), ensure_ascii=False))
               .replace("{selected}", json.dumps(body.get("selected") or [], ensure_ascii=False))
               .replace("{presets}", ", ".join(body.get("presets") or []) or "warm, cool, cinematic, vintage, bw")
@@ -1002,7 +1002,7 @@ def replace_scene_ops(job_id: str, tl: dict, o: dict) -> list[dict]:
     load_env()
     key = os.environ.get("PIXABAY_API_KEY", "")
     if not key:
-        raise ValueError("Chưa kết nối Pixabay trong Cài đặt")
+        raise ValueError("Chưa kết nối Pixabay (⚙ Cài đặt → Kho cảnh quay)")
     query = str(o.get("query") or "").strip()[:100]
     if not query:
         raise ValueError("Thiếu từ khoá")
@@ -1055,7 +1055,7 @@ def pixabay_add_op(job_id: str, tl: dict, request: dict) -> dict:
     load_env()
     key = os.environ.get("PIXABAY_API_KEY", "")
     if not key:
-        raise ValueError("Chưa kết nối Pixabay trong Cài đặt")
+        raise ValueError("Chưa kết nối Pixabay (⚙ Cài đặt → Kho cảnh quay)")
     query = str(request.get("query") or "").strip()[:100]
     if not query:
         raise ValueError("Thiếu từ khoá tìm kiếm")
@@ -1890,7 +1890,7 @@ def ai_caption(job_id: str, body: dict | None = None):
     d = job_dir(job_id)
     meta = read_meta(d)
     if not llm.available():
-        raise HTTPException(400, "Chưa kết nối Claude CLI hay Codex CLI (Cài đặt → Kết nối) nên AI chưa viết được caption.")
+        raise HTTPException(400, "Chưa kết nối Claude CLI hay Codex CLI (⚙ Cài đặt → Dịch vụ AI) nên AI chưa viết được caption.")
     title = re.sub(r"\.(wav|mp3|m4a|flac|ogg|aac)$", "", meta.get("songTitle") or meta.get("title") or "", flags=re.I).strip()
     title = re.sub(r"\s*\(\d+s\)$", "", title)
     variant = "Viết một phiên bản KHÁC hẳn (góc nhìn, cảm xúc khác)." if (body or {}).get("again") else ""
@@ -1967,6 +1967,12 @@ TABS_JS = STATIC / "tabs.js"
 @app.get("/tabs.js")
 def tabs_js():
     return FileResponse(TABS_JS, media_type="application/javascript", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/settings.js")
+def settings_js():
+    """Cài đặt chung cho cả app (tabs.js tự nạp)."""
+    return FileResponse(STATIC / "settings.js", media_type="application/javascript", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/studio.css")

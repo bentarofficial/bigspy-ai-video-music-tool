@@ -85,7 +85,7 @@ def access_token() -> str:
     with _lock:
         tok = _load()
         if not tok:
-            raise HTTPException(401, "Chưa kết nối TikTok — vào Cài đặt → Kết nối TikTok.")
+            raise HTTPException(401, "Chưa kết nối TikTok — vào ⚙ Cài đặt → Mạng xã hội → Kết nối TikTok.")
         if time.time() < tok.get("expires_at", 0):
             return tok["access_token"]
         if time.time() > tok.get("refresh_expires_at", 0):
