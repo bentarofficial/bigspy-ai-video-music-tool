@@ -68,7 +68,7 @@ Ghi chú: các mục cũ về v1.0.4 và README đã được đối chiếu, c�
 ### Cần kiểm tra
 - [ ] **Đưa dự án Reup Douyin sang Studio khi đã phóng / dịch khung hoặc đổi tỉ lệ khung**: trước đây Studio bỏ qua phóng/dịch và đặt lớp che theo khung video gốc (lệch khi khung xuất khác tỉ lệ). Đã sửa trong `server/reup_bridge.py`, mới thử bằng code, chưa mở trong Studio.
 - [x] **Xuất nhanh bằng FFmpeg** (`server/fast_export.py`, `4971996`): đã bấm Xuất từ Studio trong app (dự án Reup Douyin 53 giây, 1080×1920): xong trong ~96 giây, lớp che + Vietsub đúng. Còn thiếu: timeline do MV agent dựng (ảnh nền mờ + fade).
-- [ ] **Xuất một đoạn luôn dùng Remotion** (chậm hơn ~4 lần): có thể cho FFmpeg xuất nhanh cắt theo đoạn.
+- [x] **Xuất một đoạn bằng FFmpeg nhanh**: timeline được cắt theo đoạn (`fast_export.cut`) rồi xuất nhanh; đoạn 6 giây ~15 giây (Remotion ~40 giây/8 giây), khớp từng khung với bản xuất toàn bộ. Sửa luôn lỗi cũ: xuất một đoạn từng chép đè lên `video.mp4` của dự án.
 - [x] **Vị trí ô che phụ đề gốc**: nguyên nhân là viền mềm ăn vào trong khung, chữ sát mép trên chỉ mờ một nửa. Nay viền mềm toả ra ngoài, lõi che kín đúng khung đã vẽ (Studio/Remotion, xuất nhanh FFmpeg, Reup Douyin xem trước + xuất). Đã xuất trong app (cả Remotion và FFmpeg): chữ gốc che kín.
 - [x] **Lưu mẫu xuất / Chỉ xuất một đoạn** (`122dc66`, `bc284d3`): đã thử trong app – mẫu lưu, mở lại vẫn còn, xoá được; xuất đoạn 0:00–0:08 ra đúng 8 giây.
 - [x] **Nút Huỷ xuất** trong Studio: đã bấm trong app, tiến trình dừng hẳn, không còn file tạm, video cũ giữ nguyên.

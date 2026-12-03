@@ -46,6 +46,32 @@ def eligible(tl: dict) -> str | None:
     return None
 
 
+def cut(tl: dict, a: float, b: float) -> dict:
+    """Chỉ xuất một đoạn [a, b] (giây): giữ các clip chạm đoạn, cắt đầu/đuôi, dời về 0."""
+    out = []
+    for c in tl["clips"]:
+        s, e = float(c["start"]), float(c["start"]) + float(c["dur"])
+        if e <= a + 1e-3 or s >= b - 1e-3:
+            continue
+        head, tail = max(a - s, 0.0), max(e - b, 0.0)
+        c = {**c, "start": round(max(s, a) - a, 4), "dur": round(min(e, b) - max(s, a), 4)}
+        if head:
+            if c["type"] in ("video", "audio"):
+                c["in"] = float(c.get("in") or 0) + head * float(c.get("speed") or 1)
+            c["fadeIn"] = max(float(c.get("fadeIn") or 0) - head, 0)
+        if tail:
+            c["fadeOut"] = max(float(c.get("fadeOut") or 0) - tail, 0)
+        if c.get("title"):
+            ti = {**c["title"], "duration": c["dur"]}
+            if head:
+                ti["inDur"] = max(float(ti.get("inDur", 0.5)) - head, 0)
+            if tail:
+                ti["outDur"] = max(float(ti.get("outDur", 0.5)) - tail, 0)
+            c["title"] = ti
+        out.append(c)
+    return {**tl, "clips": out, "_len": round(b - a, 4)}
+
+
 def _fit_size(c, vw, vh, W, H):
     a = vw / max(vh, 1)
     contain = (c.get("fit") or "cover") == "contain"
@@ -100,7 +126,7 @@ def build(tl: dict, public: Path, work: Path, out: Path, remotion_dir: Path, opt
     W, H, fps = int(tl["width"]), int(tl["height"]), int(tl.get("fps") or 30)
     tracks = {t["id"]: (i, t) for i, t in enumerate(tl["tracks"])}
     clips = [c for c in tl["clips"] if c.get("track") in tracks]
-    D = max((c["start"] + c["dur"] for c in clips), default=1)
+    D = float(tl.get("_len") or max((c["start"] + c["dur"] for c in clips), default=1))
     vis = [c for c in clips if c["type"] in ("video", "image", "text", "cover") and not tracks[c["track"]][1].get("hidden")
            and not (c["type"] == "cover" and c.get("mode") == "erase")]
     vis.sort(key=lambda c: (-tracks[c["track"]][0], c["start"]))       # track cuối mảng vẽ trước (nằm dưới)
@@ -250,6 +276,8 @@ if __name__ == "__main__":   # python fast_export.py spec.json  (chạy nền t�
     import sys
     spec = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     tl = json.loads(Path(spec["timeline"]).read_text(encoding="utf-8"))
+    if spec.get("range"):
+        tl = cut(tl, *map(float, spec["range"]))
     work = Path(spec["work"]); work.mkdir(parents=True, exist_ok=True)
     try:
         cmd = build(tl, Path(spec["public"]), work, Path(spec["out"]), Path(spec["remotion"]), spec.get("opts") or {}, sys.stdout)

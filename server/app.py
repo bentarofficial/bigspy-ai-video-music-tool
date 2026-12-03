@@ -1953,11 +1953,12 @@ def export_timeline(job_id: str, body: dict):
     cmd = f'({r} || ({retry} & {r}) || ({retry} & {r} --concurrency=2))'
     # Xuất nhanh bằng FFmpeg khi timeline không có hiệu ứng đặc biệt (lỗi -> tự rơi về Remotion ở trên)
     from server import fast_export
-    why = "chỉ xuất một đoạn" if any("--frames" in f for f in flags) else ("định dạng" if codec != "h264" else fast_export.eligible(tl))
+    part = [float(x) for x in rg] if any("--frames" in f for f in flags) else None
+    why = "định dạng" if codec != "h264" else fast_export.eligible(fast_export.cut(tl, *part) if part else tl)
     if o.get("engine") != "remotion" and not why:
         spec = d / "fast_export.json"
         spec.write_text(json.dumps({"timeline": str(d / "timeline.render.json"), "public": str(pub), "work": str(d / "fast"),
-                                    "out": str(tmp), "remotion": str(REMOTION_DIR), "opts": {
+                                    "out": str(tmp), "remotion": str(REMOTION_DIR), "range": part, "opts": {
                                         "outWidth": render_tl.get("outWidth"), "outHeight": render_tl.get("outHeight"),
                                         "abr": f"{int(o.get('abr') or 192)}k",
                                         "enc": ["-c:v", "libx264", "-preset", X264.get(o.get("speed"), "veryfast"),
@@ -1967,7 +1968,7 @@ def export_timeline(job_id: str, body: dict):
     log.flush()
     cmd += f' && move /Y "{tmp}" "{out}" && rmdir /S /Q "{d / "render-public"}"'
 
-    if codec == "h264":  # bản H.264 cũng làm video chính của dự án (trang chủ xem/tải được)
+    if codec == "h264" and not part:  # bản H.264 đầy đủ cũng làm video chính của dự án (trang chủ xem/tải được); xuất một đoạn thì không
         cmd += f' && copy /Y "{out}" "{d / "video.mp4"}"'
     gen_ids.discard(job_id)
     procs[job_id] = subprocess.Popen(cmd, cwd=REMOTION_DIR, shell=True, stdout=log, stderr=subprocess.STDOUT,
