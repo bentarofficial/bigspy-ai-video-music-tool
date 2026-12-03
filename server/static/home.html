@@ -22,7 +22,20 @@ h2{margin:0;font-size:13px;font-weight:600;text-transform:uppercase;letter-spaci
 .sec-h .grow{flex:1}
 
 /* hàng công cụ: bắt đầu dự án mới */
-.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.tools{display:grid;grid-template-columns:minmax(200px,.8fr) repeat(3,1fr);gap:16px}
+.t-new{border-style:dashed;cursor:pointer;font:inherit;color:inherit;text-align:left;width:100%}
+.t-new .ic{background:rgba(255,255,255,.08);font-size:28px;font-weight:300}
+@media(max-width:1300px){.tools{grid-template-columns:repeat(2,1fr)}}
+#blankDlg{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.6);display:grid;place-items:center}
+#blankDlg .box{background:var(--panel);border:1px solid var(--line2);border-radius:16px;padding:22px;width:min(540px,92vw)}
+#blankDlg h3{margin:0 0 14px}#blankDlg label{display:block;color:var(--mute);font-size:12px;margin-bottom:4px}
+#blankDlg input{width:100%;box-sizing:border-box;margin-bottom:14px;background:var(--bg);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:9px 10px;font:inherit}
+#blankDlg .rat{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#blankDlg .rat button,#blankDlg .act button{background:transparent;color:var(--text);border:1px solid var(--line2);border-radius:10px;padding:12px 4px;font:inherit;cursor:pointer}
+#blankDlg .rat button.on{border-color:var(--acc);background:var(--acc-soft)}
+#blankDlg .rat small{display:block;color:var(--mute);font-size:10.5px;margin-top:2px}
+#blankDlg .act{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}#blankDlg .act button{padding:8px 16px}
+#blankDlg .act .pri{background:#f2f2f2;color:#111;border-color:#f2f2f2;font-weight:600}
 .tool{position:relative;display:flex;gap:14px;align-items:center;padding:18px;border:1px solid var(--line);border-radius:var(--r);
   background:var(--panel);transition:border-color .15s,transform .15s,background .15s;overflow:hidden}
 .tool:hover{border-color:var(--acc);transform:translateY(-2px);background:var(--panel2)}
@@ -81,7 +94,7 @@ aside{display:flex;flex-direction:column;gap:20px;padding-top:58px}
 .none{color:var(--dim);font-size:13px}
 
 @media(max-width:1100px){.page{grid-template-columns:1fr}aside{padding-top:0;display:grid;grid-template-columns:1fr 1fr}}
-@media(max-width:760px){.page{padding:20px 16px}.tools{grid-template-columns:1fr}.empty{grid-template-columns:1fr}aside{grid-template-columns:1fr}}
+@media(max-width:760px){.page{padding:20px 16px}.tools{grid-template-columns:1fr!important}.empty{grid-template-columns:1fr}aside{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -93,6 +106,7 @@ aside{display:flex;flex-direction:column;gap:20px;padding-top:58px}
     <section class="sec">
       <div class="sec-h"><h2>Bắt đầu dự án mới</h2></div>
       <div class="tools">
+        <button type="button" class="tool t-new" id="newBlank"><span class="ic">＋</span><span><b>Dự án mới</b><small>Dự án trống – tự dựng, cắt ghép</small></span></button>
         <a class="tool t-reup" href="/reup/"><span class="ic">🎬</span><span><b>Reup Douyin</b><small>Video Douyin → Vietsub + giọng Việt</small></span><span class="go">→</span></a>
         <a class="tool t-mv" href="/music"><span class="ic">🎵</span><span><b>Music Video</b><small>File nhạc → video có phụ đề, cảnh quay</small></span><span class="go">→</span></a>
         <a class="tool t-voice" href="/voice/"><span class="ic">🎙️</span><span><b>Voice Studio</b><small>Văn bản → giọng đọc AI tiếng Việt</small></span><span class="go">→</span></a>
@@ -182,6 +196,30 @@ $('#chips').addEventListener('click', (e) => {
   filter = b.dataset.f; try { localStorage.setItem('home.filter', filter); } catch {}
   render();
 });
+const RATIOS = [['portrait', '📱 9:16', '1080×1920 · TikTok'], ['landscape', '🖥 16:9', '1920×1080 · YouTube'], ['square', '⬛ 1:1', '1080×1080'], ['four5', '▯ 4:5', '1080×1350 · Facebook']];
+document.getElementById('newBlank').onclick = () => {
+  document.getElementById('blankDlg')?.remove();
+  let o = localStorage.getItem('home.ratio') || 'portrait';
+  const dl = document.createElement('div'); dl.id = 'blankDlg';
+  dl.innerHTML = `<div class="box"><h3>＋ Dự án mới</h3><label>Tên dự án</label><input id="bName" value="Dự án mới">
+    <label>Khung hình</label><div class="rat">${RATIOS.map(([k, a, b]) => `<button type="button" data-o="${k}" class="${k === o ? 'on' : ''}">${a}<small>${b}</small></button>`).join('')}</div>
+    <div class="act"><button type="button" id="bCancel">Huỷ</button><button type="button" class="pri" id="bOk">Tạo &amp; mở Studio</button></div></div>`;
+  document.body.append(dl);
+  dl.querySelector('.rat').onclick = (e) => { const b = e.target.closest('[data-o]'); if (!b) return; o = b.dataset.o; localStorage.setItem('home.ratio', o); dl.querySelectorAll('.rat button').forEach((x) => x.classList.toggle('on', x === b)); };
+  dl.onclick = (e) => { if (e.target === dl) dl.remove(); };
+  dl.querySelector('#bCancel').onclick = () => dl.remove();
+  const nm = dl.querySelector('#bName'); nm.select();
+  const ok = dl.querySelector('#bOk');
+  nm.onkeydown = (e) => { if (e.key === 'Enter') ok.click(); if (e.key === 'Escape') dl.remove(); };
+  ok.onclick = async () => {
+    ok.disabled = true;
+    try {
+      const r = await fetch('/api/projects', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({title: nm.value, orientation: o})});
+      if (!r.ok) throw new Error(await r.text());
+      location.href = `/editor?id=${(await r.json()).id}`;
+    } catch (e) { ok.disabled = false; alert(e.message); }
+  };
+};
 async function load() {
   try { data = await (await fetch('/api/overview')).json(); render(); } catch {}
   setTimeout(load, data?.running?.length ? 3000 : 15000);   // việc đang chạy -> cập nhật nhanh hơn
