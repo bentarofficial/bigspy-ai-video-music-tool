@@ -453,3 +453,28 @@ kbd { font: 600 11px/1 inherit; padding: 3px 6px; border-radius: 5px; background
 
 /* hide the page until the interface language is applied (no flash of the other language) */
 html.i18n-pending body { visibility: hidden; }
+
+/* ================= đóng / mở bảng (giống các công cụ khác của Bigspy AI Studio) ================= */
+.brand { position: relative; }
+.pcol {
+  margin-left: auto; width: 26px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: 8px;
+  background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; flex: none;
+}
+.pcol:hover { background: var(--surface2); border-color: var(--line); color: var(--text); }
+.pcol svg, .pedge svg { width: 15px; height: 15px; }
+.panel { position: relative; }
+.pcol-r { position: absolute; top: 8px; right: 8px; z-index: 3; }
+.pedge {
+  display: none; position: fixed; top: 50%; z-index: 40; width: 22px; height: 56px; margin-top: -28px; padding: 0;
+  background: var(--surface2); border: 1px solid var(--line2); color: var(--text); cursor: pointer;
+  place-items: center; box-shadow: 0 4px 14px rgba(0, 0, 0, .4);
+}
+.pedge:hover { width: 26px; background: var(--surface); }
+.pedge-l { left: 0; border-left: 0; border-radius: 0 10px 10px 0; }
+.pedge-r { right: 0; border-right: 0; border-radius: 10px 0 0 10px; }
+html.col-side .app { grid-template-columns: 1fr; }
+html.col-side .side { display: none; }
+html.col-side .pedge-l { display: grid; }
+html.col-panel .studio { grid-template-columns: 1fr; }
+html.col-panel .panel { display: none; }
+html.col-panel .pedge-r { display: grid; }

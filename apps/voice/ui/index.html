@@ -8,6 +8,8 @@
 </head>
 <body>
 <div class="app">
+  <button class="pedge pedge-l" data-pcol="side" title="Mở thanh bên"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
+  <button class="pedge pedge-r" data-pcol="panel" title="Mở bảng giọng đọc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button>
 
   <!-- ============ SIDEBAR ============ -->
   <aside class="side">
@@ -16,6 +18,7 @@
         <img src="logo.png" alt="">
       </div>
       <div class="brand-text"><b>Bigspy AI</b><span>Voice Studio</span></div>
+      <button class="pcol" data-pcol="side" title="Đóng thanh bên"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button>
     </div>
     <nav>
       <button class="nav active" data-view="studio" title="Studio"><i data-i="wave"></i><span>Studio</span></button>
@@ -92,6 +95,7 @@
 
       <!-- right panel -->
       <aside class="panel">
+        <button class="pcol pcol-r" data-pcol="panel" title="Đóng bảng giọng đọc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
         <div class="panel-sec">
           <div class="sec-title">Giọng đọc</div>
           <div id="current-voice" class="voice-current"></div>

@@ -1288,8 +1288,10 @@ function renderCanvasTab() {
 $('#ratioSel').onchange = e => setRatio(e.target.value);
 
 // ====================== Bố cục: thu gọn khung + thanh chia kéo được ======================
-const ICON_MIN = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 5.5h12M5 10h6"/></svg>';
-const ICON_MAX = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 5.5h12"/></svg>';
+// Mũi tên đóng / mở theo hướng bảng: trái (Media), phải (Thuộc tính), dưới (Timeline).
+const CHEV = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+const ARROW = { left: CHEV('m15 6-6 6 6 6'), right: CHEV('m9 6 6 6-6 6'), down: CHEV('m6 9 6 6 6-6'), up: CHEV('m6 15 6-6 6 6') };
+const paneDir = p => p.id === 'paneTimeline' ? ['down', 'up'] : p.id === 'paneProps' ? ['right', 'left'] : ['left', 'right'];   // [đang mở, đã đóng]
 const LAYOUT_KEY = 'reup.layout.v1';
 let LAYOUT = {};
 try { LAYOUT = JSON.parse(localStorage.getItem(LAYOUT_KEY)) || {}; } catch { LAYOUT = {}; }
@@ -1300,7 +1302,8 @@ function applyPane(pane) {
   pane.style[isVertical(pane) ? 'height' : 'width'] = size + 'px';
   pane.classList.toggle('collapsed', !!st.collapsed);
   const b = pane.querySelector('.pbtn');
-  b.innerHTML = st.collapsed ? ICON_MAX : ICON_MIN; b.title = st.collapsed ? 'Mở rộng khung' : 'Thu gọn khung';
+  const [o, c] = paneDir(pane);
+  b.innerHTML = ARROW[st.collapsed ? c : o]; b.title = st.collapsed ? 'Mở lại bảng' : 'Đóng bảng';
 }
 function afterLayout() { layoutStage(); if (P) renderTimeline(); }
 function togglePane(id) {
@@ -1312,6 +1315,8 @@ document.querySelectorAll('.pane[data-default]').forEach(p => {
   p.querySelector('.pbtn').onclick = () => togglePane(p.id);
   p.querySelector('.phead b').ondblclick = () => togglePane(p.id);
   p.querySelector('.phead b').onclick = () => p.classList.contains('collapsed') && togglePane(p.id);
+  // bảng bên đã đóng: cả dải mép bấm được để mở lại
+  if (p.classList.contains('side')) p.addEventListener('click', e => { if (p.classList.contains('collapsed') && !e.target.closest('.pbtn')) togglePane(p.id); });
 });
 document.querySelectorAll('.split').forEach(sp => {
   const pane = document.getElementById(sp.dataset.pane), dir = +sp.dataset.dir, vert = sp.classList.contains('h');

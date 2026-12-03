@@ -150,13 +150,18 @@ input[type=checkbox]{accent-color:var(--acc);width:15px;height:15px}
 .vsplit::after{content:"";position:absolute;top:50%;left:2px;width:2px;height:40px;margin-top:-20px;border-radius:2px;background:#2c2c31}
 .vsplit:hover::after{background:#f2f2f2}
 .panel{position:relative}
-.collapse{position:absolute;top:6px;right:6px;z-index:5;width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:var(--dim)}
+.collapse{position:absolute;top:6px;right:6px;z-index:5;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--mute);display:grid;place-items:center}
+.collapse svg{width:15px;height:15px}
 .collapse:hover{background:rgba(255,255,255,.08);color:var(--text)}
 #paneL .tabs{padding-right:32px}
 #paneR{overflow:auto;padding:12px}
-.work.col-l{--wl:34px}.work.col-r{--wr:34px}
+.work.col-l{grid-template-columns:34px 6px 1fr 6px var(--wr,320px)}.work.col-r{grid-template-columns:var(--wl,300px) 6px 1fr 6px 34px}.work.col-l.col-r{grid-template-columns:34px 6px 1fr 6px 34px}
 .work.col-l #paneL>*:not(.collapse),.work.col-r #paneR>*:not(.collapse){display:none}
-.work.col-l #paneL .collapse,.work.col-r #paneR .collapse{transform:scaleX(-1)}
+.work.col-l #paneL .collapse,.work.col-r #paneR .collapse{transform:scaleX(-1);top:50%;right:auto;left:50%;margin:-28px 0 0 -12px;width:24px;height:56px;background:#2a2a30;border:1px solid rgba(255,255,255,.18);color:var(--text)}
+.work.col-l #paneL,.work.col-r #paneR{cursor:pointer}.work.col-l #paneL:hover,.work.col-r #paneR:hover{background:#1f1f24}
+.tlwrap.tl-col{height:auto!important;min-height:0}.tlwrap.tl-col>:not(.tltools){display:none!important}
+.tlwrap.tl-col #tlCol svg{transform:scaleY(-1)}
+#tlCol{display:inline-grid;place-items:center}#tlCol svg{width:15px;height:15px}
 .trgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:8px 0}
 .tr{padding:10px 4px;border-radius:8px;background:#1f1f23;border:1px solid var(--line);text-align:center;cursor:grab;font-size:11.5px}
 .tr:hover,.tr.on{border-color:var(--acc)}

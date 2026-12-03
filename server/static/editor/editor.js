@@ -1692,7 +1692,7 @@ function bindOverlay() {
 
 /* ---- panel: đổi độ rộng, thu gọn ---- */
 function bindPanels() {
-  const work = $('.work'), DEF = {l: 300, r: 320};
+  const work = $('.work'), DEF = {l: Math.round(clamp(innerWidth * .21, 280, 360)), r: Math.round(clamp(innerWidth * .25, 320, 420))};
   const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
   const store = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
   for (const s of ['l', 'r']) {
@@ -1709,10 +1709,15 @@ function bindPanels() {
     });
     sp.addEventListener('dblclick', () => { work.style.setProperty('--w' + s, DEF[s] + 'px'); store('ed.w' + s, DEF[s]); drawOverlay(); });
   });
-  $$('.collapse').forEach((b) => b.onclick = () => {
-    const s = b.dataset.col; work.classList.toggle('col-' + s);
-    store('ed.col' + s, work.classList.contains('col-' + s) ? '1' : '0'); setTimeout(drawOverlay, 30);
-  });
+  const togCol = (s) => { work.classList.toggle('col-' + s); store('ed.col' + s, work.classList.contains('col-' + s) ? '1' : '0'); setTimeout(drawOverlay, 30); };
+  $$('.collapse').forEach((b) => b.onclick = (e) => { e.stopPropagation(); togCol(b.dataset.col); });
+  // bảng đã đóng: cả dải mép bấm được để mở lại
+  for (const s of ['l', 'r']) $(s === 'l' ? '#paneL' : '#paneR').addEventListener('click', () => { if (work.classList.contains('col-' + s)) togCol(s); });
+  // timeline: đóng còn mỗi thanh công cụ, mũi tên lật lên để mở lại
+  const tw = $('.tlwrap');
+  const setTl = (c) => { tw.classList.toggle('tl-col', c); $('#tlCol').title = c ? 'Mở timeline' : 'Đóng timeline'; store('ed.tlcol', c ? '1' : '0'); setTimeout(() => { drawOverlay(); if (!c) renderTimeline(); }, 30); };
+  if (load('ed.tlcol', '0') === '1') setTl(true);
+  $('#tlCol').onclick = () => setTl(!tw.classList.contains('tl-col'));
   new ResizeObserver(() => drawOverlay()).observe($('#player'));
 }
 

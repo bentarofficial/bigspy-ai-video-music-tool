@@ -1044,3 +1044,14 @@ window.addEventListener("pywebviewready", async () => {
     if (S.settings.auto_update !== false) checkUpdate(false);
   } catch (e) { toast(e.message, true); }
 });
+
+/* ================= đóng / mở thanh bên và bảng giọng đọc (nhớ qua lần mở sau) ================= */
+(() => {
+  const get = (k) => { try { return localStorage.getItem(k) === "1"; } catch { return false; } };
+  const put = (k, v) => { try { localStorage.setItem(k, v ? "1" : "0"); } catch {} };
+  const set = (k, v) => { document.documentElement.classList.toggle("col-" + k, v); put("vs.col." + k, v); };
+  for (const k of ["side", "panel"]) set(k, get("vs.col." + k));
+  document.querySelectorAll("[data-pcol]").forEach((b) => b.addEventListener("click", () => {
+    const k = b.dataset.pcol; set(k, !document.documentElement.classList.contains("col-" + k));
+  }));
+})();

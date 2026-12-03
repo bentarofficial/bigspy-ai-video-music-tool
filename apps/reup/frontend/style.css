@@ -169,3 +169,7 @@ body.resizing.v *{cursor:col-resize!important}body.resizing.h *{cursor:row-resiz
 .projName{min-width:0;flex:0 1 auto;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
 #jobStatus{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
 #editor>.bar button,#editor>.bar .btn{white-space:nowrap;flex:none}
+/* Bảng đã đóng: dải mép có mũi tên to, bấm cả dải để mở lại */
+.pane.side.collapsed{cursor:pointer}.pane.side.collapsed:hover{background:var(--bg3)}
+.side.collapsed .pbtn{width:22px;height:48px;background:var(--bg3);border-color:var(--line);color:var(--fg)}
+.pbtn{display:inline-grid;place-items:center}.pbtn svg{width:15px;height:15px}
