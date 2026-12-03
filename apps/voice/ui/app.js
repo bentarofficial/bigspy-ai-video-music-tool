@@ -1055,3 +1055,6 @@ window.addEventListener("pywebviewready", async () => {
     const k = b.dataset.pcol; set(k, !document.documentElement.classList.contains("col-" + k));
   }));
 })();
+
+/* từ trang tổng quan Bigspy AI Studio: /voice/#history mở thẳng trang Lịch sử */
+if (location.hash === "#history") setTimeout(() => document.querySelector('.nav[data-view="history"]')?.click(), 0);

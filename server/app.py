@@ -110,6 +110,13 @@ def favicon():
 
 
 @app.get("/", response_class=HTMLResponse)
+def home():
+    """Tab chính Bigspy AI Studio: tổng quan dự án gần đây của mọi công cụ."""
+    html = (Path(__file__).parent / "static" / "home.html").read_text(encoding="utf-8")
+    return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/music", response_class=HTMLResponse)
 def index():
     html = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
     return HTMLResponse(html, headers={"Cache-Control": "no-store"})
@@ -1821,6 +1828,83 @@ def tabs_js():
 def studio_css():
     """Bộ thiết kế chung cho mọi công cụ (tabs.js tự nạp)."""
     return FileResponse(STATIC / "studio.css", media_type="text/css", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/jobs/{job_id}/thumb")
+def job_thumb(job_id: str):
+    """Ảnh bìa dự án Music Video cho trang tổng quan: 1 khung hình của video đã xuất (lưu cache thumb.jpg)."""
+    d = job_dir(job_id)
+    vid, th = d / "video.mp4", d / "thumb.jpg"
+    if not vid.is_file():
+        raise HTTPException(404, "Chưa có video")
+    if not th.is_file() or th.stat().st_mtime < vid.stat().st_mtime:
+        import imageio_ffmpeg
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-ss", "1", "-i", str(vid),
+                        "-frames:v", "1", "-vf", "scale=480:-2", str(th)],
+                       capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if not th.is_file():
+        raise HTTPException(404, "Không tạo được ảnh bìa")
+    return FileResponse(th, media_type="image/jpeg")
+
+
+# ---------- tab chính Bigspy AI Studio: tổng quan dự án gần đây của mọi công cụ ----------
+RECENT_N = 8
+
+
+def _mtime(*ps: Path) -> float:
+    return max((p.stat().st_mtime for p in ps if p.exists()), default=0)
+
+
+@app.get("/api/overview")
+def overview():
+    items, counts, running = [], {"mv": 0, "reup": 0, "voice": 0}, []
+    # Music Video
+    for m in list_jobs():
+        d = job_dir(m["id"])
+        it = {"tool": "mv", "id": m["id"], "name": m.get("title") or m["id"],
+              "updated": _mtime(d / "job.json", d / "timeline.json", d / "video.mp4") or m.get("created", 0),
+              "status": "running" if m["status"] == "running" else "error" if m["status"] == "error"
+              else "edits" if m.get("hasUnexportedEdits") else "done" if m.get("hasVideo") else "ready",
+              "thumb": f"/api/jobs/{m['id']}/thumb" if m.get("hasVideo") else None,
+              "open": f"/editor?id={m['id']}" if (d / "timeline.json").exists() else f"/music?job={m['id']}"}
+        items.append(it); counts["mv"] += 1
+        if it["status"] == "running":
+            running.append(it)
+    # Reup Douyin
+    try:
+        from apps.reup.backend import pipeline as RP
+        for f in RP.PROJECTS.glob("*/project.json"):
+            try:
+                p = RP.load(f.parent.name)
+            except Exception:
+                continue
+            job = RP.JOBS.get(p["id"]) or {}
+            st = "running" if job.get("running") else "error" if p.get("status") == "error" else \
+                "done" if p.get("export") else "ready"
+            it = {"tool": "reup", "id": p["id"], "name": p.get("name") or p["id"], "updated": f.stat().st_mtime,
+                  "status": st, "stage": job.get("stage"), "thumb": f"/reup/files/{p['id']}/thumb.jpg",
+                  "open": f"/reup/?p={p['id']}"}
+            items.append(it); counts["reup"] += 1
+            if st == "running":
+                running.append(it)
+    except Exception:
+        pass
+    # Voice Studio: mỗi lần đọc giọng là 1 mục trong Lịch sử
+    try:
+        from apps.voice.app.paths import data_dir as voice_dir
+        hist = json.loads((voice_dir() / "history.json").read_text(encoding="utf-8"))
+        hist = [h for h in hist if Path(h.get("file", "")).exists()]
+        counts["voice"] = len(hist)
+        for h in hist:
+            txt = " ".join(str(h.get("text") or "").split())
+            items.append({"tool": "voice", "id": h.get("rid") or h["file"], "name": txt[:80] or "Bản đọc",
+                          "updated": float(h.get("created") or 0), "status": "done", "thumb": None,
+                          "voice": h.get("voice"), "duration": float(h.get("duration") or 0), "open": "/voice/#history"})
+    except Exception:
+        pass
+    items.sort(key=lambda x: x["updated"], reverse=True)
+    return {"recent": items[:RECENT_N], "counts": counts, "running": running,
+            "all": {"mv": "/music", "reup": "/reup/", "voice": "/voice/#history"}}
 
 
 @app.get("/reup", include_in_schema=False)

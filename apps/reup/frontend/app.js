@@ -1457,4 +1457,4 @@ $('#exportDlg').onclose = async () => {
   } catch (e) { toast('❌ ' + e.message, 5000); }
 };
 
-loadHome();
+loadHome().then(() => { const id = new URLSearchParams(location.search).get('p'); if (id) { history.replaceState(null, '', location.pathname); openProject(id); } });

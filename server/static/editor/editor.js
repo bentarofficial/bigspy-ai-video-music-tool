@@ -1136,7 +1136,7 @@ function runPostAI(post) {
       exportVideo(v).then(() => { if (share) { const w = setInterval(() => { if ($('#xtt')) { clearInterval(w); $('#xtt').click(); } }, 1000); } });
       return;
     }
-    if (o.cmd === 'share') { location.href = `/?share=${encodeURIComponent(JOB)}`; return; }
+    if (o.cmd === 'share') { location.href = `/music?share=${encodeURIComponent(JOB)}`; return; }
   }
 }
 function applyAIOps(ops) {
@@ -1426,7 +1426,7 @@ async function exportVideo(opts) {
       $('#xmsg').innerHTML = '✅ Xong! Video đã lưu vào dự án.';
       $('#xmsg').innerHTML = `✅ Xong! Đã lưu <b>${esc(j.lastExport || '')}</b> vào thư mục exports.`;
       $('#xbtns').innerHTML = `<a class="primary" style="text-decoration:none" href="/api/jobs/${JOB}/export-file?t=${Date.now()}" download>⬇ Tải xuống</a><button class="ghost" id="xopen">📂 Mở thư mục</button>${/\.mp4$/i.test(j.lastExport) ? '<button class="ghost" id="xtt">📤 Đăng lên mạng xã hội</button>' : ''}<button class="ghost" id="xclose2">Đóng</button>`;
-      $('#xtt')?.addEventListener('click', () => { location.href = `/?share=${encodeURIComponent(JOB)}`; });
+      $('#xtt')?.addEventListener('click', () => { location.href = `/music?share=${encodeURIComponent(JOB)}`; });
       $('#xopen').onclick = () => apiCall(`/api/jobs/${JOB}/open-export`, {method: 'POST'}).catch((e) => toast(e.message));
       $('#xclose2').onclick = closeModal;
       cleanupAfterExport();
@@ -1500,11 +1500,11 @@ function bindKeys() {
 
 /* ---------- khởi động ---------- */
 async function init() {
-  if (!JOB) { document.body.innerHTML = '<p style="padding:40px">Thiếu ?id= dự án. <a href="/" style="color:#e6e6e9">Về trang chính</a></p>'; return; }
+  if (!JOB) { document.body.innerHTML = '<p style="padding:40px">Thiếu ?id= dự án. <a href="/music" style="color:#e6e6e9">Về trang chính</a></p>'; return; }
   // clip đã bị dọn (Cài đặt → Dọn dẹp) được tải lại lúc mở -> có thể mất một lúc
   const slow = setTimeout(() => toast('⏳ Đang tải lại clip đã dọn cho dự án này…', 120000), 1500);
   try { [TL, META] = await Promise.all([apiCall(`/api/jobs/${JOB}/timeline`), apiCall(`/api/jobs/${JOB}`)]); }
-  catch (e) { document.body.innerHTML = `<p style="padding:40px">⚠ ${esc(e.message)} <a href="/" style="color:#e6e6e9">Về trang chính</a></p>`; return; }
+  catch (e) { document.body.innerHTML = `<p style="padding:40px">⚠ ${esc(e.message)} <a href="/music" style="color:#e6e6e9">Về trang chính</a></p>`; return; }
   clearTimeout(slow); $('#toast').hidden = true;
   TL.media ??= []; TL.background ??= '#000000';
   migrateTracks();
