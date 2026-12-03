@@ -62,14 +62,11 @@
 Ghi chú: các mục cũ về v1.0.4 và README đã được đối chiếu, cập nhật ở đầu roadmap. Bản GitHub trước thay đổi này là v1.0.37.
 
 ### Chưa làm
-- [ ] **Hàng chờ dự án + ưu tiên xuất video** (đã đề xuất, người dùng chưa chốt làm): hiện bấm Tạo video là chạy ngay, nhiều dự án chạy song song làm máy rất nặng; xuất video từ Editor cũng chạy song song. Hướng làm:
-  1. Mỗi lúc chỉ chạy 1 dự án; dự án sau hiện "Đang chờ (thứ N)", tự chạy khi dự án trước xong, có nút huỷ khi đang chờ.
-  2. Bấm Xuất video trong Editor thì **tạm dừng** (đóng băng, không chạy lại từ đầu) dự án đang tạo, xuất xong tự chạy tiếp; trạng thái "Tạm dừng – đang ưu tiên xuất video".
-  3. Đăng mạng xã hội không cần chờ/tạm dừng.
-  4. Tắt app khi còn hàng chờ thì mở lại tự chạy tiếp (lưu hàng chờ ra file, đúng quy tắc lưu mọi lựa chọn).
+- [x] **Hàng chờ dự án + ưu tiên xuất video**: mỗi lúc chỉ tạo 1 dự án, dự án sau hiện "Đang chờ (thứ N)" và tự chạy khi dự án trước xong (■ Dừng để bỏ khỏi hàng chờ). Xuất video thì dự án đang tạo bị tạm dừng (đóng băng cả cây tiến trình, `server/proctree.py`), xuất xong tự chạy tiếp. Hàng chờ lưu ở `output/queue.json`; mở lại app thì dự án đang tạo dở được xếp lên đầu và chạy tiếp.
 - [ ] **Xuất video bằng ffmpeg trực tiếp** cho timeline đơn giản (cắt, ghép, chữ, nhạc) để nhanh gần CapCut. Remotion hiện chỉ ~5–6 khung/giây ở 1080p (máy không có GPU NVIDIA). Việc lớn, làm khi người dùng yêu cầu.
 
 ### Cần kiểm tra
+- [ ] **Hàng chờ dự án**: mới thử logic với tiến trình giả; cần tạo 2–3 video thật liên tiếp và xuất video khi đang tạo.
 - [ ] **Nút "⬇ Tải đoạn nhạc"** (`/api/cut-audio`): endpoint đã trả WAV hợp lệ với mẫu giả lập; vẫn cần bấm thử trong app sau khi khởi động lại server.
 - [ ] **Chạy lại từ chỗ lỗi / Tiếp tục** (v1.0.36, `resume_job` trong `server/app.py`): chưa xác nhận người dùng chạy lại thành công dự án "Tình như lá bay xa".
 - [ ] **Render tự thử lại với ít luồng hơn**: mới thử với đúng clip lỗi, chưa thử trên nhiều dự án.

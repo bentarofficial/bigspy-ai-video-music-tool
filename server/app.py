@@ -53,12 +53,15 @@ def _cleanup_update_leftovers():
     import threading as _th
     from apps.reup.backend import voices as _rv
     _th.Thread(target=_rv.load, daemon=True).start()
+    _queue_boot()
 
 STATIC = Path(__file__).parent / "static"
 PUBLIC_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/media", StaticFiles(directory=PUBLIC_DIR), name="media")
 app.mount("/editor-assets", StaticFiles(directory=STATIC / "editor"), name="editor-assets")
 procs: dict[str, subprocess.Popen] = {}
+import threading
+from server import proctree
 
 
 # ---------- tiện ích ----------
@@ -85,6 +88,8 @@ def status_of(job_id: str, d: Path) -> str:
     if p and p.poll() is None:
         return "running"
     meta = read_meta(d)
+    if meta.get("status") == "queued":
+        return "queued" if queue_pos(job_id) else "stopped"
     if meta.get("status") == "running":
         # p is None: server đã khởi động lại giữa chừng -> tiến trình cũ không còn
         meta["status"] = "stopped" if p is None else ("done" if p.returncode == 0 else "error")
@@ -94,7 +99,7 @@ def status_of(job_id: str, d: Path) -> str:
     return meta.get("status", "unknown")
 
 
-def spawn(job_id: str, d: Path, args: list[str]) -> None:
+def _start(job_id: str, d: Path, args: list[str]) -> None:
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
     log = open(d / "log.txt", "a", encoding="utf-8")
     log.write(f"\n===== {time.strftime('%H:%M:%S')} =====\n")
@@ -103,9 +108,133 @@ def spawn(job_id: str, d: Path, args: list[str]) -> None:
         [sys.executable, str(ROOT / "make_video.py"), *args],
         cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=NO_WINDOW,
     )
+    gen_ids.add(job_id)
     meta = read_meta(d)
     meta["status"] = "running"
+    meta.pop("queued", None)
     write_meta(d, meta)
+
+
+# ---------- hàng chờ: mỗi lúc chỉ tạo 1 dự án; xuất video được ưu tiên (tạm dừng dự án đang tạo) ----------
+QUEUE_FILE = OUTPUT_DIR / "queue.json"
+gen_ids: set[str] = set()      # job đang chạy make_video (không phải xuất video)
+paused: set[str] = set()       # job đang tạo bị tạm dừng để ưu tiên xuất video
+_qlock = threading.RLock()
+
+
+def _queue_read() -> list[dict]:
+    try:
+        q = json.loads(QUEUE_FILE.read_text(encoding="utf-8"))
+        return [x for x in q if isinstance(x, dict) and x.get("id")]
+    except (OSError, ValueError):
+        return []
+
+
+def _queue_write(q: list[dict]) -> None:
+    QUEUE_FILE.write_text(json.dumps(q, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def queue_pos(job_id: str) -> int:
+    return next((i + 1 for i, x in enumerate(_queue_read()) if x["id"] == job_id), 0)
+
+
+def _queue_remove(job_id: str) -> bool:
+    with _qlock:
+        q = _queue_read()
+        n = [x for x in q if x["id"] != job_id]
+        if len(n) != len(q):
+            _queue_write(n)
+        return len(n) != len(q)
+
+
+def _alive(job_id: str) -> bool:
+    p = procs.get(job_id)
+    return bool(p and p.poll() is None)
+
+
+def _gen_running() -> bool:
+    return any(_alive(j) for j in gen_ids)
+
+
+def _export_running() -> bool:
+    return any(_alive(j) for j in procs if j not in gen_ids)
+
+
+def spawn(job_id: str, d: Path, args: list[str]) -> None:
+    """Chạy make_video ngay nếu không có dự án nào đang tạo, ngược lại xếp vào hàng chờ."""
+    with _qlock:
+        if not _gen_running() and not _queue_read():
+            _start(job_id, d, args)
+            return
+        q = [x for x in _queue_read() if x["id"] != job_id] + [{"id": job_id, "args": args}]
+        _queue_write(q)
+        meta = read_meta(d)
+        meta.update(status="queued")
+        write_meta(d, meta)
+        with open(d / "log.txt", "a", encoding="utf-8") as log:
+            log.write(f"\n⏳ Đang chờ (thứ {len(q)}) – sẽ tự chạy khi dự án trước xong.\n")
+
+
+def _queue_tick() -> None:
+    with _qlock:
+        for j in list(gen_ids):
+            if not _alive(j):
+                gen_ids.discard(j)
+                paused.discard(j)
+        exporting = _export_running()
+        for j in list(gen_ids):
+            if exporting and j not in paused:
+                proctree.suspend(procs[j].pid)
+                paused.add(j)
+                with open(OUTPUT_DIR / j / "log.txt", "a", encoding="utf-8") as log:
+                    log.write("\n⏸ Tạm dừng – đang ưu tiên xuất video.\n")
+            elif not exporting and j in paused:
+                proctree.resume(procs[j].pid)
+                paused.discard(j)
+                with open(OUTPUT_DIR / j / "log.txt", "a", encoding="utf-8") as log:
+                    log.write("\n▶ Xuất video xong, chạy tiếp.\n")
+        if _gen_running() or exporting:
+            return
+        q = _queue_read()
+        while q:
+            x = q.pop(0)
+            d = OUTPUT_DIR / x["id"]
+            if d.exists() and read_meta(d).get("status") == "queued":
+                _queue_write(q)
+                _start(x["id"], d, x.get("args") or [])
+                return
+        _queue_write(q)
+
+
+def _queue_loop() -> None:
+    while True:
+        try:
+            _queue_tick()
+        except Exception as e:
+            print(f"  (hàng chờ lỗi: {e})")
+        time.sleep(2)
+
+
+def _queue_boot() -> None:
+    """Mở lại app: dự án đang tạo dở hoặc đang chờ được xếp lại hàng chờ và tự chạy tiếp."""
+    q = _queue_read()
+    ids = {x["id"] for x in q}
+    front = []
+    for d in OUTPUT_DIR.iterdir() if OUTPUT_DIR.exists() else []:
+        if not (d / "job.json").exists() or d.name in ids:
+            continue
+        meta = read_meta(d)
+        if meta.get("status") == "running" and not meta.get("exporting") and meta.get("args"):
+            args = [a for a in meta["args"] if a != "--render"]
+            if args and Path(args[0]).exists():
+                meta["status"] = "queued"
+                write_meta(d, meta)
+                front.append({"id": d.name, "args": args})
+                with open(d / "log.txt", "a", encoding="utf-8") as log:
+                    log.write("\n▶ Mở lại app – chạy tiếp từ bước đang dở…\n")
+    q = [x for x in front + q if (OUTPUT_DIR / x["id"]).exists()]
+    _queue_write(q)
+    threading.Thread(target=_queue_loop, daemon=True).start()
 
 
 # ---------- trang & cài đặt ----------
@@ -499,6 +628,7 @@ def list_jobs():
                 m["status"] = status_of(d.name, d)
                 m["hasVideo"] = (d / "video.mp4").exists()
                 m["hasUnexportedEdits"] = _has_unexported_edits(d)
+                m["queuePos"], m["paused"] = queue_pos(d.name), d.name in paused
                 out.append(m)
     return sorted(out, key=lambda m: m.get("created", 0), reverse=True)
 
@@ -510,7 +640,8 @@ def get_job(job_id: str):
     return {**read_meta(d), "status": status_of(job_id, d), "log": log[-6000:],
             "hasVideo": (d / "video.mp4").exists(), "hasProps": (d / "props.json").exists(),
             "hasUnexportedEdits": _has_unexported_edits(d), "hasTimeline": (d / "timeline.json").exists(),
-            "aiUndo": (d / "timeline.ai-undo.json").exists()}
+            "aiUndo": (d / "timeline.ai-undo.json").exists(),
+            "queuePos": queue_pos(job_id), "paused": job_id in paused}
 
 
 def _has_unexported_edits(d: Path) -> bool:
@@ -553,8 +684,17 @@ def put_props(job_id: str, patch: dict):
 def stop_job(job_id: str):
     """Dừng job đang chạy cùng mọi tiến trình con (Whisper, tải clip, Remotion render)."""
     d = job_dir(job_id)
+    if _queue_remove(job_id):
+        meta = read_meta(d)
+        meta["status"] = "stopped"
+        write_meta(d, meta)
+        with open(d / "log.txt", "a", encoding="utf-8") as log:
+            log.write("\n■ Đã bỏ khỏi hàng chờ.\n")
     p = procs.get(job_id)
     if p and p.poll() is None:
+        if job_id in paused:
+            proctree.resume(p.pid)
+            paused.discard(job_id)
         meta = read_meta(d)
         export = meta.pop("exporting", None)
         if export:  # huỷ xuất video: dự án trở về như trước khi bấm Xuất
@@ -590,6 +730,7 @@ def rename_job(job_id: str, body: dict):
 def delete_job(job_id: str):
     """Xoá dự án: dừng tiến trình (nếu có), xoá thư mục output và file nhạc đã tải lên."""
     d = job_dir(job_id)
+    _queue_remove(job_id)
     p = procs.pop(job_id, None)
     if p and p.poll() is None:
         subprocess.run(f"taskkill /PID {p.pid} /T /F", shell=True, capture_output=True)
@@ -614,8 +755,8 @@ def delete_job(job_id: str):
 @app.post("/api/jobs/{job_id}/render")
 def rerender(job_id: str):
     d = job_dir(job_id)
-    if status_of(job_id, d) == "running":
-        raise HTTPException(409, "job đang chạy")
+    if status_of(job_id, d) in ("running", "queued"):
+        raise HTTPException(409, "job đang chạy hoặc đang chờ")
     spawn(job_id, d, ["--render-only", str(d / "props.json")])
     return {"ok": True}
 
@@ -624,8 +765,8 @@ def rerender(job_id: str):
 def resume_job(job_id: str):
     """Tiếp tục / chạy lại job đã dừng hoặc lỗi: bỏ qua các bước đã xong (audio, lời, từ khóa, clip đã tải)."""
     d = job_dir(job_id)
-    if status_of(job_id, d) == "running":
-        raise HTTPException(409, "job đang chạy")
+    if status_of(job_id, d) in ("running", "queued"):
+        raise HTTPException(409, "job đang chạy hoặc đang chờ")
     args = read_meta(d).get("args")
     args = [a for a in (args or []) if a != "--render"]  # dự án cũ: không render tự động nữa
     if (d / "props.json").exists():  # đã chuẩn bị xong -> mở Studio xem rồi bấm Xuất video
@@ -650,8 +791,8 @@ def resume_job(job_id: str):
 async def replace_source(job_id: str, audio: UploadFile = File(...)):
     """Chọn lại file nhạc gốc cho dự án bị mất bản sao; giữ nguyên giây cắt đã lưu rồi chạy tiếp."""
     d = job_dir(job_id)
-    if status_of(job_id, d) == "running":
-        raise HTTPException(409, "job đang chạy")
+    if status_of(job_id, d) in ("running", "queued"):
+        raise HTTPException(409, "job đang chạy hoặc đang chờ")
     meta = read_meta(d)
     args = meta.get("args")
     if not args:
@@ -1813,6 +1954,7 @@ def export_timeline(job_id: str, body: dict):
 
     if codec == "h264":  # bản H.264 cũng làm video chính của dự án (trang chủ xem/tải được)
         cmd += f' && copy /Y "{out}" "{d / "video.mp4"}"'
+    gen_ids.discard(job_id)
     procs[job_id] = subprocess.Popen(cmd, cwd=REMOTION_DIR, shell=True, stdout=log, stderr=subprocess.STDOUT,
                                      creationflags=NO_WINDOW)
     meta = read_meta(d)
@@ -2095,10 +2237,14 @@ def overview():
         d = job_dir(m["id"])
         it = {"tool": "mv", "id": m["id"], "name": m.get("title") or m["id"],
               "updated": _mtime(d / "job.json", d / "timeline.json", d / "video.mp4") or m.get("created", 0),
-              "status": "running" if m["status"] == "running" else "error" if m["status"] == "error"
+              "status": "running" if m["status"] in ("running", "queued") else "error" if m["status"] == "error"
               else "edits" if m.get("hasUnexportedEdits") else "done" if m.get("hasVideo") else "ready",
               "thumb": f"/api/jobs/{m['id']}/thumb" if m.get("hasVideo") else None,
               "open": f"/editor?id={m['id']}" if (d / "timeline.json").exists() else f"/music?job={m['id']}"}
+        if m["status"] == "queued":
+            it["stage"] = f"Đang chờ (thứ {m['queuePos']})"
+        elif m.get("paused"):
+            it["stage"] = "Tạm dừng – ưu tiên xuất video"
         items.append(it); counts["mv"] += 1
         if it["status"] == "running":
             running.append(it)

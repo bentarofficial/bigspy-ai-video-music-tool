@@ -175,7 +175,7 @@ button:disabled{opacity:.45;cursor:default;filter:none}
 .card h2{font-size:15px;margin:0 0 12px;font-weight:600}
 #dTitle{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700;letter-spacing:-.02em;margin:0 0 16px}
 .badge{font-size:11px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap;letter-spacing:.01em}
-.running{background:rgba(255,255,255,.12);color:var(--warn)}.done{background:rgba(255,255,255,.08);color:var(--ok)}.error{background:rgba(248,113,113,.12);color:var(--err)}.stopped{background:rgba(255,255,255,.06);color:var(--mute)}
+.running{background:rgba(255,255,255,.12);color:var(--warn)}.done{background:rgba(255,255,255,.08);color:var(--ok)}.error{background:rgba(248,113,113,.12);color:var(--err)}.stopped{background:rgba(255,255,255,.06);color:var(--mute)}.queued{background:rgba(255,255,255,.06);color:var(--warn)}
 .stage{border-radius:14px;background:#000 #0b0b0c;display:grid;place-items:center;min-height:340px;overflow:hidden;border:1px solid var(--line)}
 video{width:100%;max-height:62vh;background:#000;display:block}
 .vempty{color:var(--mute);text-align:center;padding:40px;font-size:13px}
@@ -929,7 +929,8 @@ function shareDialog(j) {
 }
 
 // ---- jobs ----
-const label = {running: 'đang chạy', done: 'xong', error: 'lỗi', stopped: 'đã dừng'};
+const label = {running: 'đang chạy', done: 'xong', error: 'lỗi', stopped: 'đã dừng', queued: 'đang chờ'};
+const stLabel = (j) => j.status === 'queued' ? `đang chờ (thứ ${j.queuePos})` : j.paused ? 'tạm dừng – ưu tiên xuất video' : label[j.status] || j.status;
 async function loadJobs() {
   const jobs = await api('/api/jobs');
   $('#jobs').innerHTML = jobs.length ? '' : '<span class="muted">Chưa có</span>';
@@ -937,7 +938,7 @@ async function loadJobs() {
   for (const j of jobs) {
     const el = document.createElement('div');
     el.className = 'job' + (j.id === current ? ' sel' : '');
-    el.innerHTML = `<span class="jthumb">♪</span><span class="jinfo"><span class="jname"></span><span class="jdate"></span>${j.hasUnexportedEdits ? '<span class="jdirty">Có chỉnh sửa chưa xuất</span>' : ''}</span><span class="dot ${j.status}" title="${label[j.status] || j.status}"></span><button class="jmore" title="Tuỳ chọn">⋯</button>`;
+    el.innerHTML = `<span class="jthumb">♪</span><span class="jinfo"><span class="jname"></span><span class="jdate"></span>${j.hasUnexportedEdits ? '<span class="jdirty">Có chỉnh sửa chưa xuất</span>' : ''}</span><span class="dot ${j.status}" title="${stLabel(j)}"></span><button class="jmore" title="Tuỳ chọn">⋯</button>`;
     el.querySelector('.jname').textContent = (j.title || j.id).replace(/\.(wav|mp3|m4a|flac|ogg|aac)$/i, '');
     if (Number.isFinite(Number(j.created)) && Number(j.created) > 0) {
       el.querySelector('.jdate').textContent = new Date(Number(j.created) * 1000).toLocaleString('vi-VN', {dateStyle: 'short', timeStyle: 'short'});
@@ -1032,7 +1033,7 @@ async function select(id) {
   $('#detail').innerHTML = ''; $('#detail').append($('#tpl').content.cloneNode(true));
   document.querySelectorAll('#detail .tab').forEach(t => t.onclick = () => { document.querySelectorAll('#detail .tab').forEach(x => x.classList.toggle('on', x === t)); document.querySelectorAll('#detail .pane').forEach(p => p.hidden = p.dataset.pane !== t.dataset.tab); });
   $('#openEditor').onclick = () => { location.href = `/editor?id=${id}`; };
-  $('#stopJob').onclick = async () => { if (!confirm('Dừng dự án đang chạy?')) return; $('#stopJob').disabled = true; try { await api(`/api/jobs/${id}/stop`, {method: 'POST'}); } catch (e) { alert(e.message); } $('#stopJob').disabled = false; refresh(); };
+  $('#stopJob').onclick = async () => { if (!confirm($('#stopJob').dataset.q ? 'Bỏ dự án khỏi hàng chờ?' : 'Dừng dự án đang chạy?')) return; $('#stopJob').disabled = true; try { await api(`/api/jobs/${id}/stop`, {method: 'POST'}); } catch (e) { alert(e.message); } $('#stopJob').disabled = false; refresh(); };
   $('#resumeJob').onclick = async () => {
     $('#resumeJob').disabled = true;
     try {
@@ -1076,27 +1077,27 @@ async function refresh() {
   const id = current;
   const j = await api(`/api/jobs/${id}`).catch(() => null);
   if (!j || id !== current) return;
-  $('#dTitle').innerHTML = `${'<span></span>'} <span class="badge ${j.status}">${label[j.status] || j.status}</span>`;
+  $('#dTitle').innerHTML = `${'<span></span>'} <span class="badge ${j.status}">${stLabel(j)}</span>`;
   $('#dTitle').firstChild.textContent = j.title || id;
   const log = $('#log'); const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
   log.textContent = j.log || '…'; if (atBottom) log.scrollTop = log.scrollHeight;
-  const state = j.status + j.hasVideo;
+  const state = j.status + j.hasVideo + j.queuePos + j.paused;
   if (state !== lastVideoState) {
     lastVideoState = state;
-    $('#vid').innerHTML = j.hasVideo && j.status !== 'running' ? `<video controls src="/api/jobs/${id}/video?t=${Date.now()}"></video>` : `<div class="vempty">${j.status === 'running' ? '<div class="spin"></div>Đang chuẩn bị… nhận lời, tải clip có thể mất vài phút' : j.hasProps || j.hasTimeline ? `✅ Đã chuẩn bị xong. Mở Studio để xem và chỉnh, thấy ổn thì bấm <b>Xuất video</b>.<br><br><button type="button" onclick="location.href='/editor?id=${id}'">✂ Mở Studio</button>` : '🎬 Chưa có video'}</div>`;
+    $('#vid').innerHTML = j.hasVideo && j.status !== 'running' ? `<video controls src="/api/jobs/${id}/video?t=${Date.now()}"></video>` : `<div class="vempty">${j.status === 'queued' ? `⏳ Đang chờ (thứ ${j.queuePos}) – tự chạy khi dự án trước xong. Bấm ■ Dừng để bỏ khỏi hàng chờ.` : j.paused ? '⏸ Tạm dừng – đang ưu tiên xuất video, xuất xong tự chạy tiếp.' : j.status === 'running' ? '<div class="spin"></div>Đang chuẩn bị… nhận lời, tải clip có thể mất vài phút' : j.hasProps || j.hasTimeline ? `✅ Đã chuẩn bị xong. Mở Studio để xem và chỉnh, thấy ổn thì bấm <b>Xuất video</b>.<br><br><button type="button" onclick="location.href='/editor?id=${id}'">✂ Mở Studio</button>` : '🎬 Chưa có video'}</div>`;
     $('#dl').href = `/api/jobs/${id}/video`; $('#dl').hidden = !j.hasVideo;
   }
-  const running = j.status === 'running';
-  if (running) renderProgress(j.log || '');
+  const running = ['running', 'queued'].includes(j.status);
+  if (j.status === 'running' && !j.paused) renderProgress(j.log || '');
   $('#aiCard').hidden = true;  // Sửa bằng AI chỉ có trong Studio (Editor), không hiện ở trang chủ
   if (!$('#aiLog .aimsg.wait:last-child')) ['#aiSend', '#aiLyrics', '#aiUndo', '#exportVid'].forEach(s => $(s).disabled = running);
   $('#exportVid').textContent = running ? 'Đang xuất…' : '⬆ Xuất video';
   $('#exportVid').classList.toggle('ghost', !j.hasUnexportedEdits);
   $('#aiUndo').hidden = !j.aiUndo;
-  $('#stopJob').hidden = j.status !== 'running';
+  $('#stopJob').hidden = !running; $('#stopJob').dataset.q = j.status === 'queued' ? '1' : '';
   $('#resumeJob').hidden = !['error', 'stopped'].includes(j.status);
   $('#resumeJob').textContent = j.status === 'error' ? '↻ Chạy lại từ chỗ lỗi' : '▶ Tiếp tục';
-  if (j.status === 'running') timer = setTimeout(refresh, 2000); else loadJobs();
+  if (['running', 'queued'].includes(j.status)) timer = setTimeout(refresh, 2000); else loadJobs();
 }
 
 loadKeys(); loadTikTok(); loadJobs().then(async () => {
