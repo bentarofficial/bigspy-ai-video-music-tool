@@ -126,6 +126,11 @@ def to_timeline(pid: str, public_dir: Path, job_id: str) -> tuple[dict, str]:
              "fit": "cover" if fit == "fill" else "contain", "volume": round(vol, 3)}
         if fit == "blur":
             x["bgBlur"] = 40
+        if c.get("kind") == "source":      # phóng to / dịch khung của video gốc (Reup: canvas.zoom, ox, oy)
+            if float(cv.get("zoom", 1) or 1) != 1:
+                x["scale"] = round(float(cv["zoom"]), 4)
+            if cv.get("ox") or cv.get("oy"):
+                x["x"], x["y"] = round(50 + float(cv.get("ox") or 0) * 100, 2), round(50 + float(cv.get("oy") or 0) * 100, 2)
         if baked and not is_img:
             x["srcDur"] = round(L, 3)
         elif not is_img:
@@ -171,14 +176,19 @@ def to_timeline(pid: str, public_dir: Path, job_id: str) -> tuple[dict, str]:
                     if text:
                         clips[-2]["ttsId"] = aid
 
-    # ---- lớp che (thời gian gốc) ----
+    # ---- lớp che (thời gian gốc): toạ độ theo khung video gốc -> đổi sang khung xuất (vừa/phủ khung, phóng, dịch) ----
+    W0, H0 = float(proj["video"]["width"]), float(proj["video"]["height"])
+    k = (max if fit == "fill" else min)(W / W0, H / H0) * float(cv.get("zoom", 1) or 1)
+    vl = (W - W0 * k) / 2 + float(cv.get("ox") or 0) * W
+    vt = (H - H0 * k) / 2 + float(cv.get("oy") or 0) * H
     for c in proj.get("covers", []):
         if c.get("mode") == "erase":
             continue   # đã xoá chữ thẳng trên video (bản clean)
         for a, b in RP.timeline_pieces(proj, float(c["start"]), float(c["end"])):
             clips.append({"id": _uid(), "track": "cov", "type": "cover", "name": "Lớp che", "start": round(a, 3), "dur": round(b - a, 3),
-                          "x": round((c["x"] + c["w"] / 2) * 100, 2), "y": round((c["y"] + c["h"] / 2) * 100, 2),
-                          "w": round(c["w"] * 100, 2), "h": round(c["h"] * 100, 2),
+                          "x": round((vl + (c["x"] + c["w"] / 2) * W0 * k) / W * 100, 2),
+                          "y": round((vt + (c["y"] + c["h"] / 2) * H0 * k) / H * 100, 2),
+                          "w": round(c["w"] * W0 * k / W * 100, 2), "h": round(c["h"] * H0 * k / H * 100, 2),
                           "blur": max(2, round(float(c.get("blur", 0.012)) * H)), "darken": c.get("darken", 0.15),
                           "feather": c.get("feather", 0.3)})
 

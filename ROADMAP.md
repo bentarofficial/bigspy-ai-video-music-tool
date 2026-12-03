@@ -66,6 +66,7 @@ Ghi chú: các mục cũ về v1.0.4 và README đã được đối chiếu, c�
 - [ ] **Xuất video bằng ffmpeg trực tiếp** cho timeline đơn giản (cắt, ghép, chữ, nhạc) để nhanh gần CapCut. Remotion hiện chỉ ~5–6 khung/giây ở 1080p (máy không có GPU NVIDIA). Việc lớn, làm khi người dùng yêu cầu.
 
 ### Cần kiểm tra
+- [ ] **Đưa dự án Reup Douyin sang Studio khi đã phóng / dịch khung hoặc đổi tỉ lệ khung**: trước đây Studio bỏ qua phóng/dịch và đặt lớp che theo khung video gốc (lệch khi khung xuất khác tỉ lệ). Đã sửa trong `server/reup_bridge.py`, mới thử bằng code, chưa mở trong Studio.
 - [ ] **Xuất nhanh bằng FFmpeg** (`server/fast_export.py`, `4971996`): mới chạy code trực tiếp; cần bấm Xuất từ Studio trong app và thử timeline do MV agent dựng (ảnh nền mờ + fade).
 - [x] **Vị trí ô che phụ đề gốc**: nguyên nhân là viền mềm ăn vào trong khung, chữ sát mép trên chỉ mờ một nửa. Nay viền mềm toả ra ngoài, lõi che kín đúng khung đã vẽ (Studio/Remotion, xuất nhanh FFmpeg, Reup Douyin xem trước + xuất). Đã thử trên khung hình thật; chưa xuất trọn video trong app.
 - [ ] **Lưu mẫu xuất / Chỉ xuất một đoạn** (`122dc66`, `bc284d3`): chưa mở hộp thoại trong app và chưa xuất thật.
