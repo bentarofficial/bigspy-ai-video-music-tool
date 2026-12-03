@@ -1458,3 +1458,21 @@ $('#exportDlg').onclose = async () => {
 };
 
 loadHome().then(() => { const id = new URLSearchParams(location.search).get('p'); if (id) { history.replaceState(null, '', location.pathname); openProject(id); } });
+
+/* Bigspy AI Studio: chuyển dự án sang Studio chung (phụ đề, giọng đọc, lớp che… thành clip trên timeline) */
+$('#studioBtn').onclick = async () => {
+  if (!P) return;
+  if (P.status === 'processing') return toast('Dự án đang xử lý – chờ xong rồi mở trong Studio');
+  const b = $('#studioBtn'); b.disabled = true; b.textContent = 'Đang chuyển…';
+  try {
+    await flushSave();
+    const r = await fetch(`/api/reup/${P.id}/studio`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    let j = await r.json(); if (!r.ok) throw new Error(j.detail || 'Lỗi');
+    if (j.stale && confirm('Dự án này đã được mở trong Studio trước đó, nhưng bạn đã sửa thêm ở đây.\n\nOK = chuyển lại thành dự án Studio mới (theo bản hiện tại)\nHuỷ = mở dự án Studio cũ')) {
+      const r2 = await fetch(`/api/reup/${P.id}/studio`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"fresh":true}' });
+      j = await r2.json(); if (!r2.ok) throw new Error(j.detail || 'Lỗi');
+    }
+    if (j.notes) alert(j.notes);
+    location.href = `/editor?id=${j.id}`;
+  } catch (e) { toast('Mở trong Studio lỗi: ' + e.message); b.disabled = false; b.textContent = '🎬 Mở trong Studio'; }
+};

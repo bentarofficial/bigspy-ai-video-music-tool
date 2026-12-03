@@ -855,9 +855,10 @@ function ttsText(c) {
   return (c.lines || []).map((l) => (l.words || []).map((w) => w.text).join(' ')).join('. ') || c.name || '';
 }
 function ttsHTML(n, c) {
-  const grp = (lang) => VOICES.filter((v) => v.lang === lang).map((v) => `<option value="${esc(v.id)}" ${v.id === TTS.voice ? 'selected' : ''}>${esc(v.name)}${v.engine === 'edge' ? ' (online)' : ''}</option>`).join('');
+  const linked = c && c.ttsId && TL.clips.find((x) => x.id === c.ttsId), has = !!linked;
+  const cur = linked?.tts?.voice && VOICES.some((v) => v.id === linked.tts.voice) ? linked.tts.voice : TTS.voice;
+  const grp = (lang) => VOICES.filter((v) => v.lang === lang).map((v) => `<option value="${esc(v.id)}" ${v.id === cur ? 'selected' : ''}>${esc(v.name)}${v.engine === 'edge' ? ' (online)' : ''}</option>`).join('');
   const vsel = VOICES.length ? `<select data-tv="voice"><optgroup label="Tiếng Việt">${grp('vi')}</optgroup><optgroup label="Tiếng Anh">${grp('en')}</optgroup></select>` : '<select disabled><option>Đang nạp giọng đọc…</option></select>';
-  const has = c && c.ttsId && TL.clips.some((x) => x.id === c.ttsId);
   return `<h4>🔊 Giọng đọc</h4>
     <div class="row"><label>Giọng</label>${vsel}</div>
     <div class="row"><label>Cảm xúc</label><select data-tv="emotion">${Object.entries(EMOTIONS).map(([k, v]) => `<option value="${k}" ${k === TTS.emotion ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
@@ -886,14 +887,16 @@ async function ttsRun() {
   try {
     for (const c of cs) {
       toast(`Đang đọc ${done + 1}/${cs.length}…`, 60000);
-      const m = await apiCall(`/api/jobs/${JOB}/tts`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: ttsText(c), voice: TTS.voice, emotion: TTS.emotion, rate: TTS.rate})});
+      const prevV = TL.clips.find((x) => x.id === c.ttsId)?.tts?.voice;
+      const voice = cs.length === 1 ? ($('#props [data-tv="voice"]')?.value || TTS.voice) : (prevV && VOICES.some((v) => v.id === prevV) ? prevV : TTS.voice);
+      const m = await apiCall(`/api/jobs/${JOB}/tts`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: ttsText(c), voice, emotion: TTS.emotion, rate: TTS.rate})});
       TL.media.push(m);
       const old = TL.clips.find((x) => x.id === c.ttsId);
       const ign = new Set(old ? [old.id] : []);
       const tr = old && !overlaps(old.track, c.start, c.start + m.duration, ign) ? track(old.track) : ttsTrack(c.start, c.start + m.duration, ign);
       if (old) TL.clips.splice(TL.clips.indexOf(old), 1);
       const a = {id: uid(), track: tr.id, type: 'audio', src: m.src, name: m.name, start: c.start, dur: q(m.duration), in: 0, srcDur: m.duration, volume: 1,
-                 tts: {voice: TTS.voice, emotion: TTS.emotion, rate: TTS.rate, of: c.id}};
+                 tts: {voice, emotion: TTS.emotion, rate: TTS.rate, of: c.id}};
       TL.clips.push(a); c.ttsId = a.id; done++;
       commit();
     }

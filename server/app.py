@@ -1502,6 +1502,46 @@ async def upload_media(job_id: str, file: UploadFile = File(...)):
     return {"id": _uid(), "name": name, "src": f"jobs/{job_id}/media/{fn}", "type": MEDIA_EXT[ext]}
 
 
+def _reup_hash(d: Path) -> str:
+    """Dấu nội dung dự án Reup Douyin (bỏ các trường chỉ thay đổi khi lưu) -> biết đã sửa sau lần chuyển hay chưa."""
+    import hashlib
+    p = json.loads((d / "project.json").read_text(encoding="utf-8"))
+    keep = {k: p.get(k) for k in ("segments", "covers", "clips", "overlays", "sfx", "texts", "style", "settings", "speakers", "canvas", "hide_subs")}
+    return hashlib.md5(json.dumps(keep, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+@app.post("/api/reup/{pid}/studio")
+def reup_to_studio(pid: str, body: dict | None = None):
+    """Mở dự án Reup Douyin trong Studio chung: chuyển sang timeline (1 lần; lần sau mở lại đúng dự án Studio đó).
+    body.fresh = true -> chuyển lại từ đầu thành dự án Studio mới."""
+    from apps.reup.backend.config import PROJECTS as RP_DIR
+    from server import reup_bridge
+    if not re.fullmatch(r"[a-z0-9]{4,40}", pid) or not (RP_DIR / pid / "project.json").exists():
+        raise HTTPException(404, "Không có dự án Reup Douyin này")
+    if not (body or {}).get("fresh"):
+        for f in OUTPUT_DIR.glob("*/job.json"):
+            try:
+                m = json.loads(f.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):
+                continue
+            if m.get("reup") == pid and (f.parent / "timeline.json").exists():
+                stale = m.get("reupHash") != _reup_hash(RP_DIR / pid)
+                return {"id": f.parent.name, "existing": True, "stale": stale}
+    name = json.loads((RP_DIR / pid / "project.json").read_text(encoding="utf-8")).get("name") or pid
+    job_id = f"{slugify(name)[:40] or 'reup'}-{secrets.token_hex(2)}"
+    d = OUTPUT_DIR / job_id
+    d.mkdir(parents=True, exist_ok=True)
+    try:
+        tl, notes = reup_bridge.to_timeline(pid, PUBLIC_DIR, job_id)
+    except Exception as e:
+        shutil.rmtree(d, ignore_errors=True)
+        raise HTTPException(500, f"Chuyển dự án lỗi: {e}")
+    write_meta(d, {"id": job_id, "title": name[:120], "created": time.time(), "status": "done", "kind": "edit", "reup": pid,
+                   "reupHash": _reup_hash(RP_DIR / pid)})
+    (d / "timeline.json").write_text(json.dumps(tl, ensure_ascii=False), encoding="utf-8")
+    return {"id": job_id, "notes": notes}
+
+
 @app.post("/api/jobs/{job_id}/tts")
 def studio_tts(job_id: str, body: dict):
     """Studio: đọc 1 đoạn chữ / phụ đề thành giọng (dùng chung bộ giọng của Reup Douyin) -> file âm thanh trong media dự án."""

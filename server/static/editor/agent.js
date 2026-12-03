@@ -62,7 +62,10 @@
     } else {
       h += `<h4>Cơ bản</h4>
         <div class="row"><label>Chế độ dịch</label><select data-ag="mode">${opt(modes.map((m) => [m.id, m.label]), st.mode)}</select></div>
-        <p class="hint">Kết quả mở trong Reup Douyin để soát phụ đề, giọng đọc rồi xuất.</p>`;
+        <p class="hint">Phụ đề đã dịch, giọng đọc từng câu và lớp che phụ đề gốc được đưa thẳng vào Studio.</p>
+        <h4>Kết quả</h4>
+        <div class="ag-out"><label><input type="radio" name="agout" value="new" ${st.out !== 'insert' ? 'checked' : ''}> Dự án mới</label>
+          <label><input type="radio" name="agout" value="insert" ${st.out === 'insert' ? 'checked' : ''}> Chèn vào timeline này</label></div>`;
     }
     h += `<div class="btnrow" style="margin-top:12px"><button data-ag-go ${!name || wrong ? 'disabled' : ''}>✨ Tạo video</button></div><div id="agJobs"></div>`;
     box.innerHTML = h;
@@ -106,7 +109,7 @@
       } else {
         const fd = new FormData(); fd.set('file', f, f.name); fd.set('mode', st.mode);
         const r = await apiCall('/reup/api/projects', {method: 'POST', body: fd});
-        jobs.unshift({id: r.id, flow, name, state: 'run', out: 'new', open: `/reup/?p=${r.id}`});
+        jobs.unshift({id: r.id, flow, name, state: 'run', out: st.out, open: `/reup/?p=${r.id}`});
       }
       saveJobs(); toast('Đã bắt đầu – bạn cứ tiếp tục chỉnh sửa, xong sẽ báo'); poll();
     } catch (e) { toast('Lỗi: ' + e.message, 5000); }
@@ -115,22 +118,34 @@
 
   async function insert(j) {   // chép cảnh, nhạc, phụ đề của dự án AI vào timeline đang mở (track mới, không đè lên clip cũ)
     try {
-      const tl = await apiCall(`/api/jobs/${j.id}/timeline`);
+      const tl = await apiCall(`/api/jobs/${await studioId(j)}/timeline`);
       if (!tl?.clips?.length) throw new Error('Dự án chưa có timeline');
       const at = q(T), map = {};
       for (const t of tl.tracks) {
         if (!tl.clips.some((c) => c.track === t.id)) continue;
         const nt = {id: 'k' + uid(), kind: 'mixed', name: '✨ ' + t.name};
         if (t.kind === 'main' && !TL.clips.some((c) => track(c.track)?.kind === 'main')) { map[t.id] = TL.tracks.find((x) => x.kind === 'main').id; continue; }
-        TL.tracks.splice(t.kind === 'mixed' && /Nhạc|Track 2/.test(t.name) ? TL.tracks.length : 0, 0, nt); map[t.id] = nt.id;
+        TL.tracks.splice(t.kind === 'mixed' && /Nhạc|Track 2|Giọng|Âm thanh/.test(t.name) ? TL.tracks.length : 0, 0, nt); map[t.id] = nt.id;
       }
-      for (const c of tl.clips) TL.clips.push({...c, id: uid(), track: map[c.track], start: q(c.start + at)});
+      const ids = Object.fromEntries(tl.clips.map((c) => [c.id, uid()]));   // giữ liên kết chữ <-> giọng đọc
+      for (const c of tl.clips) {
+        const x = {...c, id: ids[c.id], track: map[c.track], start: q(c.start + at)};
+        if (c.ttsId) x.ttsId = ids[c.ttsId];
+        if (c.tts?.of) x.tts = {...c.tts, of: ids[c.tts.of]};
+        TL.clips.push(x);
+      }
       for (const m of tl.media || []) if (!TL.media.some((x) => x.src === m.src)) TL.media.push({...m, id: uid()});
       if (tl.filter && !TL.filter) TL.filter = tl.filter;
       j.inserted = true; saveJobs(); gcTracks(); commit(); renderMedia?.(); setTimeout(zoomFit, 50);
       toast('Đã chèn kết quả AI vào timeline');
     } catch (e) { toast('Chèn lỗi: ' + e.message, 5000); }
     render();
+  }
+
+  async function studioId(j) {   // Reup Douyin: chuyển sang dự án Studio (1 lần) rồi dùng timeline của nó
+    if (j.flow !== 'reup') return j.id;
+    if (!j.sid) { const r = await apiCall(`/api/reup/${j.id}/studio`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}); j.sid = r.id; j.open = `/editor?id=${r.id}`; saveJobs(); }
+    return j.sid;
   }
 
   let pollT;
@@ -150,8 +165,8 @@
           if (r.status !== 'processing') { j.state = r.status === 'error' ? 'err' : 'done'; changed = true; }
         }
         if (j.state === 'done') {
-          if (j.out === 'insert' && j.flow === 'mv') await insert(j);
-          else toast(`✨ Đã tạo xong "${j.name}" – bấm Mở trong tab AI Agent`, 6000);
+          if (j.out === 'insert') await insert(j);
+          else { if (j.flow === 'reup') await studioId(j).catch(() => {}); toast(`✨ Đã tạo xong "${j.name}" – bấm Mở trong tab AI Agent`, 6000); }
         } else if (j.state === 'err') toast(`Tạo "${j.name}" bị lỗi`, 6000);
       } catch { /* mạng chập chờn: thử lại lần sau */ }
     }
