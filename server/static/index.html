@@ -412,6 +412,7 @@ label.switch small{color:var(--mute);font-size:11.5px;line-height:1.45;margin-to
     <textarea id="aiIn" rows="3" placeholder="Mô tả thay đổi bạn muốn… (Ctrl+Enter để gửi)"></textarea>
     <div class="actions">
       <button class="ghost" id="aiSend" type="button">✦ Gửi cho AI</button>
+      <button class="ghost" id="aiStop" type="button" title="Dừng lệnh AI đang chạy" hidden>⏹ Dừng</button>
       <button class="ghost" id="aiLyrics" type="button" title="Tra lời bài hát trên mạng, đối chiếu và sửa chữ phụ đề sai (giữ thời gian karaoke). Nếu ô bên trên có lời bài hát thì dùng lời đó.">🔎 Tra &amp; sửa lời phụ đề</button>
       <button class="ghost" id="aiUndo" type="button" hidden>↺ Khôi phục lần trước</button>
       <button id="exportVid" type="button">⬆ Xuất video</button>
@@ -995,7 +996,8 @@ function bindAI(id) {
   const msg = (t, cls) => { chat.push({who: 'ai ' + cls, text: t}); draw(); };
   api(`/api/jobs/${id}/ai-chat`).then(c => { if (current === id) { chat = c; draw(); } }).catch(() => {});
   $('#aiClear').onclick = async () => { if (!confirm('Xoá toàn bộ hội thoại AI của dự án này?')) return; await api(`/api/jobs/${id}/ai-chat`, {method: 'DELETE'}).catch(() => {}); chat = []; draw(); };
-  const busy = (on) => ['#aiSend', '#aiLyrics', '#aiUndo', '#exportVid'].forEach(s => $(s).disabled = on);
+  const busy = (on) => { ['#aiSend', '#aiLyrics', '#aiUndo', '#exportVid'].forEach(s => $(s).disabled = on); $('#aiStop').hidden = !on; $('#aiStop').disabled = false; };
+  $('#aiStop').onclick = () => { $('#aiStop').disabled = true; api(`/api/jobs/${id}/ai-cancel`, {method: 'POST'}).catch(() => {}); };
   async function send(fixLyrics) {
     const text = $('#aiIn').value.trim();
     if (!text && !fixLyrics) return $('#aiIn').focus();
@@ -1008,7 +1010,7 @@ function bindAI(id) {
       const r = await api(`/api/jobs/${id}/ai-apply`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({prompt: text, fixLyrics})});
       chat = r.chat; if (r.changes) chat = [...chat, {who: 'ai tip', text: 'Bấm ⬆ Xuất video để áp thay đổi vào video.'}];
       $('#aiUndo').hidden = !r.canUndo; loadJobs();
-    } catch (e) { chat = chat.filter(m => m !== wait); chat.push({who: 'ai err', text: '⚠ ' + e.message}); }
+    } catch (e) { chat = chat.filter(m => m !== wait); chat.push({who: 'ai err', text: (/huỷ/.test(e.message) ? '⏹ ' : '⚠ ') + e.message}); }
     clearInterval(tick); draw(); busy(false);
   }
   $('#aiSend').onclick = () => send(false);

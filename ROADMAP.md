@@ -25,7 +25,7 @@
 - [ ] **Đối chiếu lời: chưa thử trên bài thật** (một bản nam, một bản nữ).
 - [ ] **Ý tưởng tiếp: AI phân xử các câu khác nhau** giữa lời dán và giọng hát (ngoài các cặp anh/em…), hiện để Whisper + lời dán quyết định.
 - [ ] **Xuất video từ trang chủ**: chưa chạy thử trọn một lần render.
-- [ ] **Huỷ lệnh AI đang chạy**: cần cơ chế dừng CLI ở server; chưa triển khai.
+- [x] **Huỷ lệnh AI đang chạy**: nút ⏹ Dừng ở trang chủ và Studio (`/api/jobs/{id}/ai-cancel`) giết CLI Claude/Codex đang chạy của dự án, không chuyển sang CLI dự phòng.
 - [ ] **Ý tưởng đã đề xuất, chưa chọn làm**: sóng âm + điểm nhịp trên track Nhạc, "cắt theo nhịp", thư viện clip Pixabay trong tab Media, keyframe, marker, xuất một đoạn in/out, lưu phiên bản dự án.
 - [x] **Ảnh thu nhỏ trên clip video**: đã có trong timeline.
 - [x] **Video tạo trước đây**: thêm nút "Đổi chuyển cảnh cũ sang mượt" trong Editor.

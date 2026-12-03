@@ -1172,10 +1172,11 @@ function renderAI(box) {
     <div class="aiatt" id="aiAtt" hidden></div>
     <textarea id="aiIn" rows="3" placeholder="Mô tả thay đổi bạn muốn, có thể dán (Ctrl+V) hoặc kéo ảnh chụp lỗi vào đây… (Ctrl+Enter để gửi)"></textarea>
     <input type="file" id="aiFile" accept="image/png,image/jpeg,image/webp" multiple hidden>
-    <div class="btnrow"><button class="ghost" id="aiPick" title="Đính kèm ảnh chụp chỗ bị lỗi">📎 Ảnh</button><button class="ghost" id="aiSend">✦ Gửi cho AI</button><button class="ghost" id="aiLyrics" title="Tra lời bài hát trên mạng, đối chiếu và sửa chữ phụ đề sai (giữ thời gian karaoke). Nếu ô bên trên có lời bài hát thì dùng lời đó.">🔎 Tra & sửa lời phụ đề</button></div>
+    <div class="btnrow"><button class="ghost" id="aiPick" title="Đính kèm ảnh chụp chỗ bị lỗi">📎 Ảnh</button><button class="ghost" id="aiSend">✦ Gửi cho AI</button><button class="ghost" id="aiStop" title="Dừng lệnh AI đang chạy" hidden>⏹ Dừng</button><button class="ghost" id="aiLyrics" title="Tra lời bài hát trên mạng, đối chiếu và sửa chữ phụ đề sai (giữ thời gian karaoke). Nếu ô bên trên có lời bài hát thì dùng lời đó.">🔎 Tra & sửa lời phụ đề</button></div>
     <p class="hint">AI đọc timeline hiện tại (và clip đang chọn) rồi tự chỉnh. Không ưng thì Hoàn tác (Ctrl+Z).</p>`;
   drawAILog();
   $('#aiSend').onclick = () => sendAI();
+  $('#aiStop').onclick = () => { $('#aiStop').disabled = true; apiCall(`/api/jobs/${JOB}/ai-cancel`, {method: 'POST'}).catch(() => {}); };
   $('#aiLyrics').onclick = () => sendAI(true);
   $('#aiIn').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) sendAI(); };
   $('#aiPick').onclick = () => $('#aiFile').click();
@@ -1265,6 +1266,7 @@ async function sendAI(fixLyrics = false) {
   }
   aiLog.push(me); inp.value = '';
   btn.disabled = true; btn.textContent = fixLyrics ? 'Đang tra lời…' : 'AI đang làm…';
+  if ($('#aiStop')) { $('#aiStop').hidden = false; $('#aiStop').disabled = false; }
   const started = Date.now();
   const stage = fixLyrics && !text ? 'Đang tìm và đối chiếu lời bài hát' : 'Đang chờ AI xử lý lệnh';
   aiLog.push({who: 'ai wait', text: `${stage} (0 giây)…`}); drawAILog();
@@ -1280,7 +1282,8 @@ async function sendAI(fixLyrics = false) {
     if (n) { aiSnaps.push(before); if (aiSnaps.length > 10) aiSnaps.shift(); saveAISnaps(); }
     const out = {who: 'ai', text: '✓ ' + (r.reply || 'Xong.') + (n ? ` (${n} thay đổi)` : '')};
     aiLog.pop(); aiLog.push(out); aiSave(me, out);
-  } catch (e) { const out = {who: 'ai err', text: '⚠ ' + e.message}; aiLog.pop(); aiLog.push(out); aiSave(me, out); }
+  } catch (e) { const out = {who: 'ai err', text: (/huỷ/.test(e.message) ? '⏹ ' : '⚠ ') + e.message}; aiLog.pop(); aiLog.push(out); aiSave(me, out); }
+  if ($('#aiStop')) $('#aiStop').hidden = true;
   clearInterval(elapsed); btn.disabled = false; btn.textContent = label; drawAILog();
 }
 /* Xuất xong: dọn lịch sử thao tác và file tạm, giữ bản khôi phục AI gần nhất. Hội thoại AI được giữ nguyên. */
@@ -1638,8 +1641,13 @@ async function exportVideo(opts) {
   P()?.pause();
   modal(`<h3>⬆ Xuất video</h3><p>${TL.width}×${TL.height} · ${TL.fps} fps · ${fmt(duration())}</p>
     <div class="bar"><i id="xbar"></i></div><p id="xmsg" style="color:var(--mute)">Đang khởi động Remotion…</p>
-    <div class="btnrow" id="xbtns"><button class="ghost" id="xclose">Ẩn</button></div>`);
+    <div class="btnrow" id="xbtns"><button class="ghost" id="xstop">■ Huỷ xuất</button><button class="ghost" id="xclose">Ẩn</button></div>`);
   $('#xclose').onclick = closeModal;
+  $('#xstop').onclick = async () => {
+    if (!confirm('Huỷ xuất video đang chạy? Phần đã render sẽ bị bỏ.')) return;
+    $('#xstop').disabled = true; $('#xmsg').textContent = 'Đang huỷ…';
+    try { await apiCall(`/api/jobs/${JOB}/stop`, {method: 'POST'}); } catch (e) { toast(e.message); $('#xstop').disabled = false; }
+  };
   try { await save(); await apiCall(`/api/jobs/${JOB}/export`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({timeline: TL, options: opts})}); }
   catch (e) { $('#xmsg').textContent = '⚠ ' + e.message; return; }
   const poll = async () => {
@@ -1647,6 +1655,13 @@ async function exportVideo(opts) {
     const p = exportProgress(j.log);
     if ($('#xbar')) $('#xbar').style.width = p.pct.toFixed(1) + '%';
     if (j.status === 'running') { if ($('#xmsg')) $('#xmsg').textContent = p.text; return setTimeout(poll, 1000); }
+    if (j.exportCancelled || j.status === 'stopped') {
+      apiCall(`/api/jobs/${JOB}/cleanup`, {method: 'POST'}).catch(() => {});
+      if (!$('#xmsg')) return toast('■ Đã huỷ xuất video');
+      $('#xmsg').textContent = '■ Đã huỷ xuất video.'; $('#xbar').style.width = '0';
+      $('#xbtns').innerHTML = '<button class="ghost" id="xclose2">Đóng</button>'; $('#xclose2').onclick = closeModal;
+      return;
+    }
     if (!$('#xmsg')) { toast(j.status === 'done' ? '✅ Xuất video xong' : '⚠ Xuất video lỗi'); return; }
     if (j.status === 'done' && j.lastExport) {
       $('#modal').hidden = false; $('#xbar').style.width = '100%';
@@ -1659,7 +1674,7 @@ async function exportVideo(opts) {
       cleanupAfterExport();
     } else {
       $('#modal').hidden = false;
-      $('#xmsg').innerHTML = `⚠ Xuất lỗi (${esc(j.status)}). <pre style="white-space:pre-wrap;max-height:200px;overflow:auto;font-size:11px">${esc(tail.slice(-1500))}</pre>`;
+      $('#xmsg').innerHTML = `⚠ Xuất lỗi (${esc(j.status)}). <pre style="white-space:pre-wrap;max-height:200px;overflow:auto;font-size:11px">${esc((j.log || '').slice(-1500))}</pre>`;
     }
   };
   setTimeout(poll, 1500);

@@ -7,10 +7,91 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 CODEX_EFFORTS = {"low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "xhigh"}
+
+
+# Huỷ lệnh AI đang chạy: mỗi lệnh chạy trong một "scope" (thường là id dự án); cancel(key) giết CLI của scope đó.
+_local = threading.local()
+_lock = threading.Lock()
+_running: dict[str, set] = {}   # key -> các tiến trình CLI đang chạy
+_active: dict[str, int] = {}    # key -> số lệnh đang chạy trong scope
+_cancelled: set[str] = set()
+
+
+class Cancelled(RuntimeError):
+    pass
+
+
+@contextmanager
+def scope(key: str):
+    """Các lệnh ask() bên trong có thể bị huỷ bằng cancel(key)."""
+    prev = getattr(_local, "key", None)
+    _local.key = key
+    with _lock:
+        if not _active.get(key):
+            _cancelled.discard(key)
+        _active[key] = _active.get(key, 0) + 1
+    try:
+        yield
+    finally:
+        _local.key = prev
+        with _lock:
+            _active[key] -= 1
+            if not _active[key]:
+                _active.pop(key)
+                _cancelled.discard(key)
+
+
+def _check_cancel():
+    key = getattr(_local, "key", None)
+    if key and key in _cancelled:
+        raise Cancelled("Đã huỷ lệnh AI")
+
+
+def cancel(key: str) -> bool:
+    """Dừng mọi CLI đang chạy cho key. Trả True nếu có lệnh đang chạy."""
+    with _lock:
+        if not _active.get(key):
+            return False
+        _cancelled.add(key)
+        procs = list(_running.get(key, ()))
+    for p in procs:
+        if os.name == "nt":
+            subprocess.run(f"taskkill /PID {p.pid} /T /F", shell=True, capture_output=True, creationflags=_NO_WINDOW)
+        else:
+            p.kill()
+    return True
+
+
+def _run(cmd: list[str], prompt: str, timeout: int, **kw) -> subprocess.CompletedProcess:
+    """Như subprocess.run(capture_output, text) nhưng có thể bị cancel()."""
+    _check_cancel()
+    key = getattr(_local, "key", None)
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         encoding="utf-8", creationflags=_NO_WINDOW, **kw)
+    if key:
+        with _lock:
+            _running.setdefault(key, set()).add(p)
+    try:
+        try:
+            out, err = p.communicate(prompt, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.communicate()
+            raise
+    finally:
+        if key:
+            with _lock:
+                _running.get(key, set()).discard(p)
+                if not _running.get(key):
+                    _running.pop(key, None)
+    _check_cancel()
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
 
 
 def claude_path() -> str | None:
@@ -46,8 +127,7 @@ def _claude(exe: str, prompt: str, model: str, effort: str, web: bool, timeout: 
     attempts = [base + ["--effort", effort], base] if effort else [base]
     err = ""
     for cmd in attempts:  # model không hỗ trợ effort đã chọn -> thử lại với effort mặc định
-        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8",
-                           timeout=timeout, env=env, creationflags=_NO_WINDOW)
+        r = _run(cmd, prompt, timeout, env=env)
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout
         err = (r.stderr or r.stdout).strip()[:300]
@@ -68,8 +148,7 @@ def _codex(exe: str, prompt: str, effort: str, web: bool, timeout: int, images: 
             cmd += ["-c", f"model_reasoning_effort={CODEX_EFFORTS[effort]}"]
         if images:
             prompt += "\n\nNgười dùng gửi kèm ảnh chụp màn hình (thường là chỗ bị lỗi trên video) — xem kỹ ảnh đính kèm."
-        r = subprocess.run(cmd + ["-"], input=prompt, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=timeout, creationflags=_NO_WINDOW)
+        r = _run(cmd + ["-"], prompt, timeout, errors="replace")
         text = out.read_text(encoding="utf-8", errors="replace") if out.exists() else ""
         if r.returncode == 0 and text.strip():
             return text
@@ -90,6 +169,8 @@ def ask(prompt: str, model: str = "", effort: str = "", web: bool = False, timeo
             print(f"  Claude CLI: model={m}, effort={effort or 'mặc định'}{', web' if web else ''}")
             try:
                 return _claude(exe, prompt, m, effort, web, timeout, images or [])
+            except Cancelled:
+                raise
             except Exception as e:
                 errors.append(f"Claude: {e}")
                 print(f"  (Claude CLI lỗi: {e})")
@@ -100,6 +181,8 @@ def ask(prompt: str, model: str = "", effort: str = "", web: bool = False, timeo
                   f"effort={effort or 'mặc định'}{', web' if web else ''}")
             try:
                 return _codex(exe, prompt, effort, web, timeout, images or [])
+            except Cancelled:
+                raise
             except Exception as e:
                 errors.append(f"Codex: {e}")
                 print(f"  (Codex CLI lỗi: {e})")

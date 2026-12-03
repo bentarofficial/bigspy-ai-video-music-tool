@@ -88,6 +88,8 @@ def status_of(job_id: str, d: Path) -> str:
     if meta.get("status") == "running":
         # p is None: server đã khởi động lại giữa chừng -> tiến trình cũ không còn
         meta["status"] = "stopped" if p is None else ("done" if p.returncode == 0 else "error")
+        if meta.pop("exporting", None) and meta["status"] == "stopped":
+            meta["status"] = "done"  # xuất video bị ngắt giữa chừng: dự án vẫn còn nguyên
         write_meta(d, meta)
     return meta.get("status", "unknown")
 
@@ -144,6 +146,43 @@ def set_prefs(body: dict):
     clean = {k: (v[:200] if isinstance(v, str) else v) for k, v in list(clean.items())[:60]}
     PREFS.write_text(json.dumps(clean, ensure_ascii=False, indent=1), encoding="utf-8")
     return {"ok": True}
+
+
+# ---------- lựa chọn hộp thoại Xuất video + mẫu xuất riêng của người dùng ----------
+EXPORT_PREFS = ROOT / "export_prefs.json"
+_XKEYS = {"height": int, "quality": str, "fps": int, "format": str, "speed": str, "abr": int}
+
+
+def _xopts(o) -> dict:
+    out = {}
+    for k, t in _XKEYS.items():
+        try:
+            if isinstance(o, dict) and o.get(k) is not None:
+                out[k] = t(o[k]) if t is int else str(o[k])[:20]
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+@app.get("/api/export-prefs")
+def get_export_prefs():
+    try:
+        d = json.loads(EXPORT_PREFS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    return {"last": d.get("last") or {}, "presets": d.get("presets") or []}
+
+
+@app.post("/api/export-prefs")
+def set_export_prefs(body: dict):
+    d = get_export_prefs()
+    if "last" in body:
+        d["last"] = _xopts(body["last"])
+    if isinstance(body.get("presets"), list):
+        d["presets"] = [{"name": str(p.get("name", ""))[:40].strip(), **_xopts(p)}
+                        for p in body["presets"][:30] if isinstance(p, dict) and str(p.get("name", "")).strip()]
+    EXPORT_PREFS.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    return d
 
 
 @app.get("/api/health")
@@ -517,12 +556,20 @@ def stop_job(job_id: str):
     p = procs.get(job_id)
     if p and p.poll() is None:
         meta = read_meta(d)
-        meta["status"] = "stopped"
+        export = meta.pop("exporting", None)
+        if export:  # huỷ xuất video: dự án trở về như trước khi bấm Xuất
+            meta.update(status="done", exportCancelled=True, lastExport=export.get("prev"))
+        else:
+            meta["status"] = "stopped"
         write_meta(d, meta)
         subprocess.run(f"taskkill /PID {p.pid} /T /F", shell=True, capture_output=True)
         p.wait(timeout=10)
+        if export:
+            for f in d.glob("export.rendering.*"):
+                f.unlink(missing_ok=True)
+            shutil.rmtree(d / "render-public", ignore_errors=True)
         with open(d / "log.txt", "a", encoding="utf-8") as log:
-            log.write("\n■ Đã dừng theo yêu cầu.\n")
+            log.write("\n■ Đã huỷ xuất video.\n" if export else "\n■ Đã dừng theo yêu cầu.\n")
     return {"status": status_of(job_id, d)}
 
 
@@ -922,8 +969,20 @@ def _compact_timeline(tl: dict) -> dict:
             "media": [{"name": m.get("name"), "type": m.get("type")} for m in tl.get("media", [])]}
 
 
+@app.post("/api/jobs/{job_id}/ai-cancel")
+def ai_cancel(job_id: str):
+    from musicvideo import llm
+    return {"ok": llm.cancel(job_id)}
+
+
 @app.post("/api/jobs/{job_id}/ai-edit")
 def ai_edit(job_id: str, body: dict):
+    from musicvideo import llm
+    with llm.scope(job_id):
+        return _ai_edit(job_id, body)
+
+
+def _ai_edit(job_id: str, body: dict):
     from musicvideo import llm
     job_dir(job_id)
     req = (body.get("prompt") or "").strip()
@@ -943,6 +1002,8 @@ def ai_edit(job_id: str, body: dict):
               .replace("{request}", req))
     try:
         out = llm.ask(prompt, effort="low", timeout=300, images=[str(p) for p in images])
+    except llm.Cancelled:
+        raise HTTPException(499, "Đã huỷ lệnh AI")
     except Exception as e:
         raise HTTPException(500, f"AI lỗi: {e}")
     m = re.search(r"\{.*\}", out, re.S)
@@ -1239,7 +1300,12 @@ def fix_lyrics(job_id: str, body: dict):
     tl = body.get("timeline")
     if not isinstance(tl, dict):
         raise HTTPException(400, "Thiếu timeline")
-    return fix_lyrics_ops(job_id, tl, str(body.get("lyrics") or ""))
+    from musicvideo import llm
+    try:
+        with llm.scope(job_id):
+            return fix_lyrics_ops(job_id, tl, str(body.get("lyrics") or ""))
+    except llm.Cancelled:
+        raise HTTPException(499, "Đã huỷ lệnh AI")
 
 
 TRANSITIONS = ["none", "dissolve-zoom", "blur-dissolve", "soft-push", "light-leak", "fade", "fadeblack", "fadewhite",
@@ -1423,13 +1489,18 @@ def ai_apply(job_id: str, body: dict):
     before = json.dumps(tl, ensure_ascii=False)
     text = str(body.get("prompt") or "").strip()
     me = {"who": "me", "text": ("🔎 Tra & sửa lời phụ đề" + (" theo lời đã dán" if text else "")) if body.get("fixLyrics") else text}
+    from musicvideo import llm
     try:
         if body.get("fixLyrics"):
-            r = fix_lyrics_ops(job_id, tl, text)
+            with llm.scope(job_id):
+                r = fix_lyrics_ops(job_id, tl, text)
         else:
             r = ai_edit(job_id, {"prompt": text, "timeline": tl, "presets": _filter_presets(), "transitions": TRANSITIONS})
+    except llm.Cancelled:
+        _chat_add(d, me, {"who": "ai err", "text": "⏹ Đã huỷ lệnh AI"})
+        raise HTTPException(499, "Đã huỷ lệnh AI")
     except HTTPException as e:
-        _chat_add(d, me, {"who": "ai err", "text": "⚠ " + str(e.detail)})
+        _chat_add(d, me, {"who": "ai err", "text": ("⏹ " if e.status_code == 499 else "⚠ ") + str(e.detail)})
         raise
     n, post, notes = 0, [], []
     for o in r.get("ops") or []:
@@ -1736,7 +1807,8 @@ def export_timeline(job_id: str, body: dict):
     procs[job_id] = subprocess.Popen(cmd, cwd=REMOTION_DIR, shell=True, stdout=log, stderr=subprocess.STDOUT,
                                      creationflags=NO_WINDOW)
     meta = read_meta(d)
-    meta.update(status="running", lastExport=out.name, exportName=base)
+    meta.pop("exportCancelled", None)
+    meta.update(status="running", exporting={"prev": meta.get("lastExport")}, lastExport=out.name, exportName=base)
     write_meta(d, meta)
     return {"ok": True, "file": out.name}
 

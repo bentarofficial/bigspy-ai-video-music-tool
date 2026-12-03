@@ -98,6 +98,8 @@ misheard):
             print("  thử lại: tìm theo tên bài + \"lời bài hát\"…")
         try:
             data = _ask_lyrics(prompt.replace("{{", "{").replace("}}", "}"), model)
+        except llm.Cancelled:
+            raise
         except Exception as e:
             print(f"  (AI tìm lời lỗi: {e})")
             continue
