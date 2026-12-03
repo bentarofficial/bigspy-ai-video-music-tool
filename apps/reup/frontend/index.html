@@ -4,13 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reup Douyin</title>
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 
 <!-- Màn hình danh sách dự án -->
 <section id="home">
   <header class="bar"><b>🎬 Reup Douyin</b><span class="muted">Douyin → Vietsub + giọng Việt</span></header>
+  <div class="homeGrid">
+  <div class="startCol">
+  <h3 class="homeH">Bắt đầu</h3>
   <div class="modes" id="modeBox">
     <span class="muted">Chế độ dịch:</span>
     <button data-mode="zh-vi" class="on">🇨🇳 Trung → Việt</button>
@@ -40,7 +43,12 @@
       <div class="dlgBtns"><button value="cancel">Hủy</button><button id="blankOk" value="ok" class="primary">Tạo</button></div>
     </form>
   </dialog>
-  <div id="projectList" class="grid"></div>
+  </div>
+  <div class="libCol">
+    <h3 class="homeH">Dự án <span id="projCount" class="muted"></span></h3>
+    <div id="projectList" class="grid"></div>
+  </div>
+  </div>
 </section>
 
 <!-- Màn hình chỉnh sửa -->
@@ -82,13 +90,13 @@
 <section id="editor" hidden>
   <header class="bar">
     <button id="backBtn">← Dự án</button>
-    <b id="projName"></b>
+    <b id="projName" class="projName"></b>
     <span id="jobStatus" class="muted"></span>
     <span class="spacer"></span>
     <button id="undoBtn" title="Ctrl+Z">↶</button>
     <button id="redoBtn" title="Ctrl+Y">↷</button>
     <button id="exportBtn" class="primary">Xuất video</button>
-    <a id="downloadLink" class="primary btn" hidden download>⬇ Tải video</a>
+    <a id="downloadLink" class="btn" hidden download>⬇ Tải video</a>
     <button id="openExportBtn" class="btn" hidden title="Mở thư mục exports">📂 Mở thư mục</button>
   </header>
 
@@ -185,6 +193,6 @@
 
 <div id="toast" class="toast" hidden></div>
 <script src="/tabs.js"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

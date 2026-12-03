@@ -1817,6 +1817,12 @@ def tabs_js():
     return FileResponse(TABS_JS, media_type="application/javascript", headers={"Cache-Control": "no-store"})
 
 
+@app.get("/studio.css")
+def studio_css():
+    """Bộ thiết kế chung cho mọi công cụ (tabs.js tự nạp)."""
+    return FileResponse(STATIC / "studio.css", media_type="text/css", headers={"Cache-Control": "no-store"})
+
+
 @app.get("/reup", include_in_schema=False)
 def _reup_slash():
     from fastapi.responses import RedirectResponse

@@ -7,6 +7,12 @@
   ];
   const here = location.pathname;
   const cur = TABS.reduce((b, t) => (here.startsWith(t.href) && (!b || t.href.length > b.href.length) ? t : b), null);
+  // bộ thiết kế chung (studio.css) – mỗi công cụ được đánh dấu để CSS chung ánh xạ đúng biến màu riêng của nó
+  document.documentElement.dataset.tool = here.startsWith('/reup') ? 'reup' : here.startsWith('/voice') ? 'voice' : 'mv';
+  if (!document.getElementById('studioCss')) {
+    const l = document.createElement('link'); l.id = 'studioCss'; l.rel = 'stylesheet'; l.href = '/studio.css?v=1';
+    document.head.appendChild(l);
+  }
   const bar = document.createElement('nav');
   bar.id = 'appTabs';
   bar.innerHTML = TABS.map((t) => `<a href="${t.href}" class="${t === cur ? 'on' : ''}">${t.icon} ${t.name}</a>`).join('');

@@ -40,9 +40,10 @@ async function loadHome() {
     <div class="card" data-id="${p.id}">
       <button class="x" data-del="${p.id}">✕</button>
       <img src="files/${p.id}/thumb.jpg" onerror="this.style.visibility='hidden'">
-      <div><b>${esc(p.name)}</b><br><small class="muted">${p.video.width}×${p.video.height} · ${p.blank ? '✂ Dự án trống' : fmt(p.video.duration)} ·
+      <div><b class="ctitle" title="${esc(p.name)}">${esc(p.name)}</b><small class="muted">${p.video.width}×${p.video.height} · ${p.blank ? '✂ Dự án trống' : fmt(p.video.duration)} ·
       ${p.status === 'ready' ? '✅ Sẵn sàng' : p.status === 'error' ? '❌ Lỗi' : '⏳ ' + esc(p.job?.stage || 'Đang xử lý')}</small></div>
-    </div>`).join('');
+    </div>`).join('') || '<div class="libEmpty">Chưa có dự án nào – kéo một video vào ô bên trái để bắt đầu.</div>';
+  $('#projCount').textContent = list.length ? `· ${list.length}` : '';
 }
 $('#projectList').onclick = async e => {
   const del = e.target.dataset.del;
@@ -89,7 +90,7 @@ async function openProject(id) {
   P = await api('api/projects/' + id); hist = []; fut = []; sel = null; multi = []; T = 0; curIdx = -1;
   P.trackState ||= {}; P.texts ||= []; normTracks();
   video.src = previewUrl();
-  $('#projName').textContent = `${P.name}  ·  ${MI().flag} ${MI().srcName} → ${MI().dstName}`;
+  $('#projName').textContent = $('#projName').title = `${P.name}  ·  ${MI().flag} ${MI().srcName} → ${MI().dstName}`;
   layoutStage(); renderAll(); watchJob(); await renderMedia(); seek(0); scrollToMain();
 }
 function scrollToMain() {          // đưa track video chính vào giữa vùng nhìn của timeline

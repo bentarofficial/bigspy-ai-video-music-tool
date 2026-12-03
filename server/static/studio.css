@@ -1,0 +1,39 @@
+/* Bigspy AI Studio – bộ thiết kế chung cho mọi công cụ (nạp qua tabs.js, sau CSS riêng của từng công cụ).
+   Quy tắc:
+   - Một bộ màu nền graphite cho cả 3 công cụ (lấy từ Music Video): nền < panel < panel nổi, viền mảnh 8% trắng.
+   - Nút CHÍNH (Xuất video, Tạo, Generate…) luôn là nút sáng chữ tối – mỗi màn hình chỉ 1 nút chính.
+   - Màu nhấn tím (#8b7bff) chỉ dùng cho trạng thái đang chọn / đang bật / tiêu điểm, không dùng làm nền nút.
+   - Khoảng cách theo bậc 4px (4 · 8 · 12 · 16 · 24 · 32), bo góc 8px (nút, ô nhập) / 12px (thẻ, panel). */
+:root{
+  --s-bg:#0e0e10; --s-panel:#151518; --s-panel2:#1c1c20; --s-field:#121215;
+  --s-line:rgba(255,255,255,.08); --s-line2:rgba(255,255,255,.14);
+  --s-text:#e6e6e9; --s-mute:#9b9ba4; --s-dim:#66666e;
+  --s-acc:#8b7bff; --s-acc-soft:rgba(139,123,255,.16);
+  --s-primary:#f2f2f2; --s-on-primary:#111;
+  --s-font:"Inter","Segoe UI",system-ui,sans-serif;
+}
+
+/* ---------- Reup Douyin ---------- */
+html[data-tool=reup]{--bg:var(--s-bg);--bg2:var(--s-panel);--bg3:var(--s-panel2);--line:#26262b;--fg:var(--s-text);--mut:var(--s-mute);--acc:var(--s-acc)}
+html[data-tool=reup] body{font-family:var(--s-font)}
+html[data-tool=reup] button,html[data-tool=reup] .btn{border-radius:8px}
+html[data-tool=reup] input,html[data-tool=reup] select,html[data-tool=reup] textarea{background:var(--s-field);border-radius:8px}
+html[data-tool=reup] .primary{background:var(--s-primary);border-color:var(--s-primary);color:var(--s-on-primary);font-weight:600}
+html[data-tool=reup] .primary:hover{filter:brightness(.92);border-color:var(--s-primary)}
+html[data-tool=reup] .drop.over,html[data-tool=reup] .newBlank:hover{background:var(--s-acc-soft)}
+html[data-tool=reup] .ratios button.on,html[data-tool=reup] .fits button.on,html[data-tool=reup] .ratioPick button.on,
+html[data-tool=reup] .spdPick button.on,html[data-tool=reup] #kFlipH.on,html[data-tool=reup] #kFlipV.on{background:var(--s-acc-soft)}
+html[data-tool=reup] .modes button.on{background:var(--s-acc-soft);border-color:var(--s-acc);color:#fff}
+
+/* ---------- Voice Studio ---------- */
+html[data-tool=voice]:not([data-theme=light]){
+  --bg:var(--s-bg);--bg2:#121214;--surface:var(--s-panel);--surface2:var(--s-panel2);
+  --line:#26262b;--line2:#34343a;--text:var(--s-text);--text2:#b4b4bc;--muted:#8a8a93;
+  --a1:var(--s-acc);--a2:#b4a9ff;
+}
+html[data-tool=voice] body{font-family:var(--s-font)}
+html[data-tool=voice]:not([data-theme=light]) .btn.primary{background:var(--s-primary);color:var(--s-on-primary);box-shadow:none}
+html[data-tool=voice]:not([data-theme=light]) .welcome{background:radial-gradient(900px 480px at 30% 20%,rgba(139,123,255,.14),transparent 60%),var(--s-bg)}
+
+/* ---------- Music Video ---------- */
+html[data-tool=mv] body{font-family:var(--s-font)}

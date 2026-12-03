@@ -144,7 +144,7 @@ input[type=checkbox]{accent-color:var(--acc);width:15px;height:15px}
 .ctx button.danger{color:var(--err)}
 
 /* ---- giai đoạn 2 ---- */
-.work{grid-template-columns:var(--wl,300px) 6px 1fr 6px var(--wr,320px);gap:0}
+.work{grid-template-columns:var(--wl,clamp(280px,21vw,360px)) 6px 1fr 6px var(--wr,clamp(320px,25vw,420px));gap:0}
 .work>.panel{margin:0}
 .vsplit{cursor:col-resize;position:relative}
 .vsplit::after{content:"";position:absolute;top:50%;left:2px;width:2px;height:40px;margin-top:-20px;border-radius:2px;background:#2c2c31}
@@ -239,6 +239,7 @@ input[type=checkbox]{accent-color:var(--acc);width:15px;height:15px}
 .tabs button,.rtabs button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px 5px;min-width:0}
 .tabs button svg,.rtabs button svg{width:18px;height:18px;flex:none}
 .tabs button span,.rtabs button span{font-size:10.5px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.rtabs button span{white-space:normal;text-align:center;min-height:2.2em;display:flex;align-items:flex-start;justify-content:center}
 
 .ailog{display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow:auto;margin-bottom:8px}
 .aimsg{padding:7px 10px;border-radius:10px;font-size:12.5px;line-height:1.45;white-space:pre-wrap;max-width:92%}
