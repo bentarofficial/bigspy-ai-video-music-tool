@@ -1338,10 +1338,10 @@ function studioCmd(o) {
   }
   return false;
 }
-function runPostAI(post) {
+async function runPostAI(post) {
   for (const o of post) {
     if (o.cmd === 'export') {
-      let last = {}; try { last = JSON.parse(localStorage.getItem('ed.export') || '{}'); } catch {}
+      const last = (await loadXPrefs()).last;
       const v = {height: 0, quality: 'high', fps: 0, format: 'mp4', speed: 'balanced', abr: 192, ...last, ...(XPRESETS[o.preset] || {})};
       for (const k of ['height', 'quality', 'fps', 'format', 'speed', 'abr', 'name']) if (o[k] != null && o[k] !== '' && !(o[k] === 0 && XPRESETS[o.preset])) v[k] = o[k];
       if (v.name) META.exportName = v.name;
@@ -1970,15 +1970,27 @@ const XPRESETS = {
   reels: {height: 1080, quality: 'medium', fps: 30, format: 'mp4', speed: 'balanced', abr: 192},
   zalo: {height: 720, quality: 'low', fps: 30, format: 'mp4', speed: 'fast', abr: 128},
 };
-function exportDialog() {
+/* Lựa chọn xuất lần trước + mẫu xuất riêng lưu ở server (export_prefs.json) -> còn sau khi tắt/mở app.
+   localStorage 'ed.export' chỉ còn là dự phòng cho dữ liệu bản cũ. */
+async function loadXPrefs() {
+  let old = {}; try { old = JSON.parse(localStorage.getItem('ed.export') || '{}'); } catch {}
+  try { const d = await apiCall('/api/export-prefs'); return {last: Object.keys(d.last || {}).length ? d.last : old, presets: d.presets || []}; }
+  catch { return {last: old, presets: []}; }
+}
+function saveXPrefs(body) {
+  return apiCall('/api/export-prefs', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+}
+async function exportDialog() {
   if (!TL.clips.length) return toast('Timeline đang trống');
   P()?.pause();
-  let last = {}; try { last = JSON.parse(localStorage.getItem('ed.export') || '{}'); } catch {}
+  const xp = await loadXPrefs(), last = xp.last;
+  let mine = xp.presets;
   const o = {height: 0, quality: 'high', fps: 0, format: 'mp4', speed: 'balanced', abr: 192, ...last};
   const sel_ = (id, opts, v) => `<select id="${id}">${opts.map(([a, b]) => `<option value="${a}" ${String(v) === String(a) ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
   const short = Math.min(TL.width, TL.height);
   modal(`<h3>⬆ Xuất video</h3>
     <div class="ratios" id="xpre">${[['tiktok', '📱 TikTok', '1080p · 30fps'], ['youtube', '▶ YouTube', '1080p · cao'], ['reels', '📘 Reels', '1080p · vừa'], ['zalo', '💬 Gửi Zalo', '720p · nhẹ']].map(([k, a, b]) => `<button type="button" data-p="${k}">${a}<small>${b}</small></button>`).join('')}</div>
+    <div class="ratios" id="xmine"></div>
     <label class="full">Tên file <input id="xname" maxlength="80" value="${esc(META.exportName || $('#ptitle').value)}" placeholder="Tên file video khi xuất"></label>
     <div class="xgrid">
       <label>Độ phân giải ${sel_('xh', [[0, `Giữ nguyên (${short}p)`], [480, '480p'], [720, '720p'], [1080, '1080p'], [1440, '2K'], [2160, '4K']], o.height)}</label>
@@ -1989,7 +2001,7 @@ function exportDialog() {
       <label>Âm thanh ${sel_('xa', [[128, '128 kbps'], [192, '192 kbps'], [320, '320 kbps']], o.abr)}</label>
     </div>
     <p class="hint" id="xest"></p>
-    <div class="btnrow" style="justify-content:flex-end"><button class="ghost" id="xcancel">Huỷ</button><button class="primary" id="xgo">Xuất</button></div>`);
+    <div class="btnrow" style="justify-content:flex-end"><button class="ghost" id="xsavep" style="margin-right:auto" title="Lưu các lựa chọn hiện tại thành mẫu riêng">💾 Lưu làm mẫu</button><button class="ghost" id="xcancel">Huỷ</button><button class="primary" id="xgo">Xuất</button></div>`);
   const read = () => ({name: $('#xname').value.trim(), height: +$('#xh').value, quality: $('#xq').value, fps: +$('#xf').value, format: $('#xfmt').value, speed: $('#xs').value, abr: +$('#xa').value});
   const est = () => {   // ước tính dung lượng thô theo bitrate
     const v = read(), hgt = v.height || short, mbps = {low: 2.5, medium: 5, high: 8, best: 14}[v.quality] * Math.pow(hgt / 1080, 1.6) * (v.format === 'hevc' ? 0.6 : 1);
@@ -1997,13 +2009,35 @@ function exportDialog() {
     $('#xest').textContent = `Ước tính ≈ ${sizeMB < 1 ? sizeMB.toFixed(2) : sizeMB.toFixed(1)} MB · ${fmt(duration())}`;
   };
   $$('#mbox select').forEach((x) => (x.onchange = est)); est();
-  $('#xpre').onclick = (e) => {
-    const b = e.target.closest('[data-p]'); if (!b) return;
-    const p = XPRESETS[b.dataset.p]; $$('#xpre button').forEach((x) => x.classList.toggle('on', x === b));
+  const usePreset = (p, b) => {
+    $$('#xpre button, #xmine button').forEach((x) => x.classList.toggle('on', x === b));
     $('#xh').value = p.height; $('#xq').value = p.quality; $('#xf').value = p.fps; $('#xfmt').value = p.format; $('#xs').value = p.speed; $('#xa').value = p.abr; est();
   };
+  $('#xpre').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) usePreset(XPRESETS[b.dataset.p], b); };
+  const drawMine = () => {
+    $('#xmine').hidden = !mine.length;
+    $('#xmine').innerHTML = mine.map((p, i) => `<button type="button" data-i="${i}" title="Mẫu riêng – bấm ✕ để xoá">⭐ ${esc(p.name)}<small>${p.height ? p.height + 'p' : 'Gốc'} · ${esc(String(p.format || 'mp4').toUpperCase())} <span data-del="${i}" style="opacity:.7;padding:0 2px">✕</span></small></button>`).join('');
+  };
+  drawMine();
+  $('#xmine').onclick = async (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      e.stopPropagation(); const p = mine[+del.dataset.del];
+      if (!confirm(`Xoá mẫu "${p.name}"?`)) return;
+      try { mine = (await saveXPrefs({presets: mine.filter((x) => x !== p)})).presets; drawMine(); } catch (er) { toast(er.message); }
+      return;
+    }
+    const b = e.target.closest('[data-i]');
+    if (b) usePreset({height: 0, quality: 'high', fps: 0, format: 'mp4', speed: 'balanced', abr: 192, ...mine[+b.dataset.i]}, b);
+  };
+  $('#xsavep').onclick = async () => {
+    const name = (prompt('Tên mẫu xuất (ví dụ: Kênh chính 1080p):') || '').trim(); if (!name) return;
+    const v = {...read(), name};
+    const list = mine.some((p) => p.name === name) ? mine.map((p) => (p.name === name ? v : p)) : [...mine, v];
+    try { mine = (await saveXPrefs({presets: list})).presets; drawMine(); toast(`💾 Đã lưu mẫu "${name}"`); } catch (er) { toast(er.message); }
+  };
   $('#xcancel').onclick = closeModal;
-  $('#xgo').onclick = () => { const v = read(); try { localStorage.setItem('ed.export', JSON.stringify({...v, name: undefined})); } catch {} META.exportName = v.name || META.exportName; exportVideo(v); };
+  $('#xgo').onclick = () => { const v = read(); saveXPrefs({last: v}).catch(() => {}); META.exportName = v.name || META.exportName; exportVideo(v); };
 }
 
 function bindPhase2() {

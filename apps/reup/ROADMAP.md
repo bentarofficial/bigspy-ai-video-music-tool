@@ -21,7 +21,7 @@ Trạng thái: ✅ xong · 🚧 đang làm · ⬜ chưa làm
 - ✅ Phụ đề: gắn cứng / thêm file .srt riêng
 - ✅ Mẫu có sẵn: TikTok, YouTube 1080p, Facebook Reels, Nhẹ gửi Zalo
 - ✅ Ước tính dung lượng
-- ⬜ Lưu mẫu xuất riêng của người dùng
+- ✅ Lưu mẫu xuất riêng của người dùng (03/12/2026, trong Studio – lưu ở `export_prefs.json`, cùng lựa chọn xuất lần trước)
 - ✅ Nút hủy khi đang xuất (Studio: "■ Huỷ xuất" dừng Remotion, xoá file tạm, dự án giữ trạng thái và file xuất cũ – 03/12/2026)
 - ⬜ Chỉ xuất vùng In/Out trên timeline
 - ⬜ Xuất nhiều phiên bản / nhiều dự án cùng lúc
