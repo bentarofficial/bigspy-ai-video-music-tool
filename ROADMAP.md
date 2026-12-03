@@ -67,10 +67,11 @@ Ghi chú: các mục cũ về v1.0.4 và README đã được đối chiếu, c�
 
 ### Cần kiểm tra
 - [ ] **Đưa dự án Reup Douyin sang Studio khi đã phóng / dịch khung hoặc đổi tỉ lệ khung**: trước đây Studio bỏ qua phóng/dịch và đặt lớp che theo khung video gốc (lệch khi khung xuất khác tỉ lệ). Đã sửa trong `server/reup_bridge.py`, mới thử bằng code, chưa mở trong Studio.
-- [ ] **Xuất nhanh bằng FFmpeg** (`server/fast_export.py`, `4971996`): mới chạy code trực tiếp; cần bấm Xuất từ Studio trong app và thử timeline do MV agent dựng (ảnh nền mờ + fade).
-- [x] **Vị trí ô che phụ đề gốc**: nguyên nhân là viền mềm ăn vào trong khung, chữ sát mép trên chỉ mờ một nửa. Nay viền mềm toả ra ngoài, lõi che kín đúng khung đã vẽ (Studio/Remotion, xuất nhanh FFmpeg, Reup Douyin xem trước + xuất). Đã thử trên khung hình thật; chưa xuất trọn video trong app.
-- [ ] **Lưu mẫu xuất / Chỉ xuất một đoạn** (`122dc66`, `bc284d3`): chưa mở hộp thoại trong app và chưa xuất thật.
-- [ ] **Nút Huỷ xuất** trong Studio: chưa bấm thử trong app thật.
+- [x] **Xuất nhanh bằng FFmpeg** (`server/fast_export.py`, `4971996`): đã bấm Xuất từ Studio trong app (dự án Reup Douyin 53 giây, 1080×1920): xong trong ~96 giây, lớp che + Vietsub đúng. Còn thiếu: timeline do MV agent dựng (ảnh nền mờ + fade).
+- [ ] **Xuất một đoạn luôn dùng Remotion** (chậm hơn ~4 lần): có thể cho FFmpeg xuất nhanh cắt theo đoạn.
+- [x] **Vị trí ô che phụ đề gốc**: nguyên nhân là viền mềm ăn vào trong khung, chữ sát mép trên chỉ mờ một nửa. Nay viền mềm toả ra ngoài, lõi che kín đúng khung đã vẽ (Studio/Remotion, xuất nhanh FFmpeg, Reup Douyin xem trước + xuất). Đã xuất trong app (cả Remotion và FFmpeg): chữ gốc che kín.
+- [x] **Lưu mẫu xuất / Chỉ xuất một đoạn** (`122dc66`, `bc284d3`): đã thử trong app – mẫu lưu, mở lại vẫn còn, xoá được; xuất đoạn 0:00–0:08 ra đúng 8 giây.
+- [x] **Nút Huỷ xuất** trong Studio: đã bấm trong app, tiến trình dừng hẳn, không còn file tạm, video cũ giữ nguyên.
 - [ ] **Hàng chờ dự án**: mới thử logic với tiến trình giả; cần tạo 2–3 video thật liên tiếp và xuất video khi đang tạo.
 - [ ] **Nút "⬇ Tải đoạn nhạc"** (`/api/cut-audio`): endpoint đã trả WAV hợp lệ với mẫu giả lập; vẫn cần bấm thử trong app sau khi khởi động lại server.
 - [ ] **Chạy lại từ chỗ lỗi / Tiếp tục** (v1.0.36, `resume_job` trong `server/app.py`): chưa xác nhận người dùng chạy lại thành công dự án "Tình như lá bay xa".
