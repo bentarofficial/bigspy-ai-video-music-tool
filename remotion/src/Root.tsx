@@ -3,6 +3,7 @@ import {Composition} from 'remotion';
 import {MusicVideo} from './MusicVideo';
 import {videoSchema, type VideoProps} from './schema';
 import {Timeline} from './timeline/Timeline';
+import {TextSheet, type TextSheetProps} from './timeline/TextSheet';
 import {timelineDuration, type TimelineProps} from './timeline/types';
 
 const emptyTimeline: TimelineProps = {version: 1, fps: 30, width: 1080, height: 1920, background: '#000000', tracks: [], clips: [], media: []};
@@ -92,6 +93,16 @@ export const RemotionRoot: React.FC = () => (
 			height: props.outHeight ?? props.height,
 			durationInFrames: Math.max(1, Math.ceil(timelineDuration(props) * props.fps)),
 		})}
+	/>
+	<Composition
+		id="TextSheet"
+		component={TextSheet}
+		defaultProps={{width: 1080, height: 1920, clips: []} as TextSheetProps}
+		fps={30}
+		width={1080}
+		height={1920}
+		durationInFrames={1}
+		calculateMetadata={({props}) => ({width: props.width, height: props.height, durationInFrames: Math.max(1, props.clips.length)})}
 	/>
 	</>
 );

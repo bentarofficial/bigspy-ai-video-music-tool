@@ -1945,11 +1945,26 @@ def export_timeline(job_id: str, body: dict):
     log.write(f"\n===== {time.strftime('%H:%M:%S')} Xuất video từ Editor -> {out.name} =====\n")
     log.flush()
     tmp = d / f"export.rendering{ext}"
-    r = f'npx remotion render src/index.ts Timeline "{tmp}" --props="{d / "timeline.render.json"}" --public-dir="{_render_public(d, tl)}" {" ".join(flags)}'
+    pub = _render_public(d, tl)
+    r = f'npx remotion render src/index.ts Timeline "{tmp}" --props="{d / "timeline.render.json"}" --public-dir="{pub}" {" ".join(flags)}'
     # Remotion đôi khi lỗi ngẫu nhiên 'No frame found at position' (thường ngay ở vài chục khung đầu) dù clip vẫn tốt
     # -> tự thử lại: lần 2 giữ nguyên số luồng, lần 3 giảm luồng cho bộ đọc frame ổn định hơn.
     retry = "echo. & echo [!] Render loi, tu thu lai..."  # ASCII: cmd.exe ghi log bằng code page hệ thống
     cmd = f'({r} || ({retry} & {r}) || ({retry} & {r} --concurrency=2))'
+    # Xuất nhanh bằng FFmpeg khi timeline không có hiệu ứng đặc biệt (lỗi -> tự rơi về Remotion ở trên)
+    from server import fast_export
+    why = "chỉ xuất một đoạn" if any("--frames" in f for f in flags) else ("định dạng" if codec != "h264" else fast_export.eligible(tl))
+    if o.get("engine") != "remotion" and not why:
+        spec = d / "fast_export.json"
+        spec.write_text(json.dumps({"timeline": str(d / "timeline.render.json"), "public": str(pub), "work": str(d / "fast"),
+                                    "out": str(tmp), "remotion": str(REMOTION_DIR), "opts": {
+                                        "outWidth": render_tl.get("outWidth"), "outHeight": render_tl.get("outHeight"),
+                                        "abr": f"{int(o.get('abr') or 192)}k",
+                                        "enc": ["-c:v", "libx264", "-preset", X264.get(o.get("speed"), "veryfast"),
+                                                "-crf", str(CRF.get(o.get("quality"), 20))]}}), encoding="utf-8")
+        cmd = f'("{sys.executable}" -X utf8 "{Path(__file__).with_name("fast_export.py")}" "{spec}" || {cmd})'
+    log.write(f"[export] {'FFmpeg xuất nhanh' if not why else 'Remotion (' + why + ')'}\n")
+    log.flush()
     cmd += f' && move /Y "{tmp}" "{out}" && rmdir /S /Q "{d / "render-public"}"'
 
     if codec == "h264":  # bản H.264 cũng làm video chính của dự án (trang chủ xem/tải được)
