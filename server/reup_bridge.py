@@ -70,6 +70,33 @@ def to_timeline(pid: str, public_dir: Path, job_id: str) -> tuple[dict, str]:
               {"id": "vo", "kind": "mixed", "name": "Giọng đọc"}, {"id": "fx", "kind": "mixed", "name": "Âm thanh"}]
     clips, notes = [], set()
 
+    # ---- xoá chữ (inpaint): video gốc -> bản đã xoá chữ, dùng thay cho video gốc ----
+    from apps.reup.backend import erase, media as RM
+    clean = None
+    if erase.erase_covers(proj["covers"]):
+        fps = RM.probe(d / proj["source"]).get("fps") or 30
+        clean = erase.cached(d, "clean", proj["source"], proj["covers"], fps, crf=16, duration=proj["video"]["duration"])
+
+    def bake(c, j):
+        """Đoạn có quay ngược / cắt khung / lật / xoay -> xuất sẵn thành file riêng (FFmpeg, giống lúc Reup Douyin xuất)."""
+        src = clean if (clean and c.get("kind") == "source") else c["path"]
+        out = f"fx_{j}_{secrets.token_hex(3)}.mp4"
+        a, b = float(c["in"]), float(c["out"])
+        rev = ",areverse" if c.get("reverse") else ""
+        args = ["-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-i", src, "-vf", "setpts=PTS-STARTPTS" + RP._look(c) + ",format=yuv420p"]
+        if proj["video"].get("has_audio", True) and c.get("media") != "image":
+            args += ["-af", f"asetpts=PTS-STARTPTS{rev}{RP._atempo(RP._spd(c))}"]
+        RM.run([*args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-c:a", "aac", "-b:a", "192k", out], cwd=d)
+        return out
+
+    def still(c, j):
+        """Đóng băng: 1 khung hình tại điểm vào -> ảnh tĩnh."""
+        src = clean if (clean and c.get("kind") == "source") else c["path"]
+        out = f"freeze_{j}_{secrets.token_hex(3)}.png"
+        vf = RP._look({**c, "speed": 1, "reverse": False, "freeze": False}).lstrip(",")
+        RM.run(["-ss", f"{float(c['in']):.3f}", "-i", src, "-frames:v", "1", *(["-vf", vf] if vf else []), out], cwd=d)
+        return out
+
     # ---- track chính ----
     t = 0.0
     prev = None
@@ -80,22 +107,31 @@ def to_timeline(pid: str, public_dir: Path, job_id: str) -> tuple[dict, str]:
             continue
         is_img = c.get("media") == "image"
         name = "Video gốc" if c.get("kind") == "source" else Path(c["path"]).stem
-        src = pub(c["path"], "image" if is_img else "video", name, None if is_img else proj["video"]["duration"] if c.get("kind") == "source" else None)
+        path, baked = c["path"], False
+        if c.get("kind") == "source" and clean:
+            path = clean
+        if c.get("freeze") and not is_img:
+            path, is_img, baked = still(c, len(clips)), True, True
+            name += " (đóng băng)"
+        elif not is_img and (c.get("reverse") or c.get("crop") or c.get("flipH") or c.get("flipV") or c.get("rotate")):
+            path, baked = bake(c, len(clips)), True
+            name += " (quay ngược)" if c.get("reverse") else " (đã chỉnh khung)"
+        src = pub(path, "image" if is_img else "video", name, None if is_img or baked else proj["video"]["duration"] if c.get("kind") == "source" else None)
         if not src:
             t += L
             continue
         vol = float(c.get("volume", 1)) * (float(sets.get("orig_volume", 1)) if c.get("kind") == "source" else 1)
         x = {"id": _uid(), "track": "v1", "type": "image" if is_img else "video", "src": src, "name": name,
-             "start": round(t, 3), "dur": round(L, 3), "in": 0 if is_img else float(c["in"]),
+             "start": round(t, 3), "dur": round(L, 3), "in": 0 if is_img or baked else float(c["in"]),
              "fit": "cover" if fit == "fill" else "contain", "volume": round(vol, 3)}
         if fit == "blur":
             x["bgBlur"] = 40
-        if not is_img:
+        if baked and not is_img:
+            x["srcDur"] = round(L, 3)
+        elif not is_img:
             x["srcDur"] = proj["video"]["duration"] if c.get("kind") == "source" else c.get("dur")
             if RP._spd(c) != 1:
                 x["speed"] = RP._spd(c)
-        if c.get("reverse") or c.get("freeze") or c.get("crop") or c.get("flipH") or c.get("flipV") or c.get("rotate"):
-            notes.add("Một số đoạn video có quay ngược / đóng băng / cắt khung / lật / xoay – Studio chưa có các hiệu ứng này nên đoạn đó hiện như bình thường.")
         tr = c.get("tr")
         if prev and tr and tr.get("type") in TR_MAP:
             x["transition"] = {"type": TR_MAP[tr["type"]], "dur": float(tr.get("dur", 0.5))}
@@ -106,7 +142,7 @@ def to_timeline(pid: str, public_dir: Path, job_id: str) -> tuple[dict, str]:
     # ---- phụ đề + giọng đọc (theo thời gian gốc -> các mảnh trên timeline) ----
     vvol = float(sets.get("voice_volume", 1))
     for s in proj.get("segments", []):
-        text = RP.tts.strip_tags(s.get("dst") or "") if hasattr(RP, "tts") else (s.get("dst") or "")
+        text = RP.tts.strip_tags(s.get("dst") or "")
         for i, (a, b) in enumerate(RP.timeline_pieces(proj, float(s["start"]), float(s["end"]))):
             if b - a < 0.05:
                 continue
@@ -138,12 +174,12 @@ def to_timeline(pid: str, public_dir: Path, job_id: str) -> tuple[dict, str]:
     # ---- lớp che (thời gian gốc) ----
     for c in proj.get("covers", []):
         if c.get("mode") == "erase":
-            notes.add("Lớp xoá chữ (inpaint) được đổi thành lớp che mờ – hãy xem lại các chỗ đó.")
+            continue   # đã xoá chữ thẳng trên video (bản clean)
         for a, b in RP.timeline_pieces(proj, float(c["start"]), float(c["end"])):
             clips.append({"id": _uid(), "track": "cov", "type": "cover", "name": "Lớp che", "start": round(a, 3), "dur": round(b - a, 3),
                           "x": round((c["x"] + c["w"] / 2) * 100, 2), "y": round((c["y"] + c["h"] / 2) * 100, 2),
                           "w": round(c["w"] * 100, 2), "h": round(c["h"] * 100, 2),
-                          "blur": max(4, round(float(c.get("blur", 0.012)) * 1200)), "darken": c.get("darken", 0.15),
+                          "blur": max(2, round(float(c.get("blur", 0.012)) * H)), "darken": c.get("darken", 0.15),
                           "feather": c.get("feather", 0.3)})
 
     # ---- chữ tự nhập (thời gian timeline) ----
@@ -187,5 +223,7 @@ def to_timeline(pid: str, public_dir: Path, job_id: str) -> tuple[dict, str]:
     used = {c["track"] for c in clips}
     tracks = [x for x in tracks if x["id"] in used or x["kind"] == "main"]
     tl = {"version": 1, "fps": 30, "width": W, "height": H, "background": "#000000",
-          "tracks": tracks, "clips": clips, "media": media, "reup": {"pid": pid, "mode": proj.get("mode")}}
+          "tracks": tracks, "clips": clips, "media": media,
+          "reup": {"pid": pid, "mode": proj.get("mode"), "title": proj.get("name", ""),
+                   "speakers": [{k: sp.get(k) for k in ("id", "name", "voice", "color", "rate")} for sp in proj.get("speakers", [])]}}
     return tl, " ".join(sorted(notes))

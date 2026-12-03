@@ -743,7 +743,7 @@ function renderProps() {
       + rowHTML(field('Màu nền', 'background', 'color'), TL.background)
       + rowHTML(field('FPS', 'fps', 'select', {opts: [[24, '24'], [25, '25'], [30, '30'], [50, '50'], [60, '60']]}), TL.fps)
       + `<p class="hint">Thời lượng: ${fmt(duration())} · ${TL.clips.length} clip · ${TL.tracks.length} track</p>
-      <p class="hint">Mẹo: kéo media vào timeline, nhấp clip để chỉnh. Nhấn <b>S</b> để tách, <b>Del</b> để xoá, <b>Space</b> để phát.</p>`;
+      <p class="hint">Mẹo: kéo media vào timeline, nhấp clip để chỉnh. Nhấn <b>S</b> để tách, <b>Del</b> để xoá, <b>Space</b> để phát.</p>` + speakersHTML();
     return;
   }
   const c = cs[0];
@@ -832,6 +832,7 @@ function renderProps() {
       field('Thời lượng', 'transition.dur', 'range', {min: 0.1, max: 2, step: 0.1, def: 0.5})], c);
     if (!prevOf(c)) h += '<p class="hint">Clip này không nối liền clip trước – chuyển cảnh sẽ hiện ra từ nền.</p>';
   }
+  if (c.type === 'text' && c.reup) h += reupHTML(c);
   if (c.type === 'text' || c.type === 'lyrics') h += ttsHTML(1, c);
   h += `<div class="btnrow" style="margin-top:14px"><button class="ghost" data-do="split">✂ Tách</button><button class="ghost" data-do="dup">⧉ Nhân bản</button><button class="ghost danger" data-do="del">🗑 Xoá</button></div>`;
   box.innerHTML = h;
@@ -847,7 +848,7 @@ async function loadVoices() {
     VOICES = r.voices || [];
     if (r.loading || !VOICES.length) return setTimeout(loadVoices, 4000);
     if (!VOICES.some((v) => v.id === TTS.voice)) TTS.voice = VOICES[0].id;
-    const box = $('#props'); if (box.querySelector('[data-tv]')) { box._for = null; renderProps(); }
+    const box = $('#props'); if (box.querySelector('[data-tv],[data-spk],[data-do="spk-read"]')) { box._for = null; renderProps(); }
   } catch { setTimeout(loadVoices, 8000); }
 }
 function ttsText(c) {
@@ -856,7 +857,7 @@ function ttsText(c) {
 }
 function ttsHTML(n, c) {
   const linked = c && c.ttsId && TL.clips.find((x) => x.id === c.ttsId), has = !!linked;
-  const cur = linked?.tts?.voice && VOICES.some((v) => v.id === linked.tts.voice) ? linked.tts.voice : TTS.voice;
+  const cur = c ? voiceFor(c) : TTS.voice;
   const grp = (lang) => VOICES.filter((v) => v.lang === lang).map((v) => `<option value="${esc(v.id)}" ${v.id === cur ? 'selected' : ''}>${esc(v.name)}${v.engine === 'edge' ? ' (online)' : ''}</option>`).join('');
   const vsel = VOICES.length ? `<select data-tv="voice"><optgroup label="Tiếng Việt">${grp('vi')}</optgroup><optgroup label="Tiếng Anh">${grp('en')}</optgroup></select>` : '<select disabled><option>Đang nạp giọng đọc…</option></select>';
   return `<h4>🔊 Giọng đọc</h4>
@@ -865,6 +866,31 @@ function ttsHTML(n, c) {
     <div class="row"><label>Tốc độ %</label><input type="range" min="-50" max="100" step="5" value="${TTS.rate}" data-tv="rate"><input type="number" min="-50" max="100" step="5" value="${TTS.rate}" data-tv="rate"></div>
     <div class="btnrow"><button data-do="tts" ${VOICES.length ? '' : 'disabled'}>🔊 ${has ? 'Đọc lại' : n > 1 ? `Đọc ${n} khối thành giọng` : 'Đọc thành giọng'}</button><button class="ghost" data-do="tts-sample" ${VOICES.length ? '' : 'disabled'}>▶ Nghe thử giọng</button></div>
     <p class="hint">Giọng đọc được thêm thành clip âm thanh trên track "Giọng đọc", bắt đầu cùng lúc với khối chữ. Đọc lại sẽ thay clip cũ. Thẻ [cười], [thở dài] dùng được với giọng VieNeu.</p>`;
+}
+const speakers = () => TL.reup?.speakers || [];
+const spkOf = (c) => speakers().find((p) => p.id === c?.reup?.speaker);
+function voiceFor(c) {
+  const ok = (v) => v && VOICES.some((x) => x.id === v);
+  const sv = spkOf(c)?.voice, lv = TL.clips.find((x) => x.id === c.ttsId)?.tts?.voice;
+  return ok(sv) ? sv : ok(lv) ? lv : TTS.voice;
+}
+/* dự án từ Reup Douyin: câu gốc, nhân vật, dịch lại */
+function reupHTML(c) {
+  const sp = speakers();
+  return `<h4>🌐 Câu gốc & nhân vật</h4>
+    <div class="row"><label>Câu gốc</label><div class="srcline">${esc(c.reup.src || '(không có)')}</div></div>
+    ${sp.length ? `<div class="row"><label>Nhân vật</label><select data-rs="speaker">${sp.map((p) => `<option value="${esc(p.id)}" ${p.id === c.reup.speaker ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>` : ''}
+    <div class="btnrow"><button class="ghost" data-do="retr" ${c.reup.src ? '' : 'disabled'}>🌐 Dịch lại câu này</button></div>`;
+}
+function speakersHTML() {
+  const sp = speakers(); if (!sp.length) return '';
+  const vopts = (cur) => VOICES.map((v) => `<option value="${esc(v.id)}" ${v.id === cur ? 'selected' : ''}>${esc(v.name)}${v.lang === 'en' ? ' (EN)' : ''}</option>`).join('');
+  return `<h3 style="margin-top:18px">🗣 Nhân vật</h3>` + sp.map((p) => {
+    const n = TL.clips.filter((c) => c.reup?.speaker === p.id && c.type === 'text').length;
+    return `<div class="spk"><div class="row"><label><span class="dot" style="background:${esc(p.color || '#888')}"></span>Tên</label><input data-spk="${esc(p.id)}" data-sk="name" value="${esc(p.name)}"></div>
+      <div class="row"><label>Giọng</label>${VOICES.length ? `<select data-spk="${esc(p.id)}" data-sk="voice">${vopts(p.voice)}</select>` : '<select disabled><option>Đang nạp giọng…</option></select>'}</div>
+      <div class="btnrow"><button class="ghost" data-do="spk-read" data-id="${esc(p.id)}" ${n && VOICES.length ? '' : 'disabled'}>🔊 Đọc lại ${n} câu của nhân vật này</button></div></div>`;
+  }).join('') + '<p class="hint">Đổi giọng nhân vật rồi bấm Đọc lại để đọc lại mọi câu của người đó.</p>';
 }
 let ttsAudio;
 async function ttsSample(btn) {
@@ -878,17 +904,17 @@ function ttsTrack(s, e, ignore) {
   const nt = newTrack('mixed', TL.tracks.length); nt.name = 'Giọng đọc'; return nt;
 }
 let ttsBusy = false;
-async function ttsRun() {
+async function ttsRun(list) {
   if (ttsBusy) return;
-  const cs = TL.clips.filter((c) => sel.has(c.id) && (c.type === 'text' || c.type === 'lyrics') && ttsText(c).trim()).sort((a, b) => a.start - b.start);
+  const one = !list;
+  const cs = (list || TL.clips.filter((c) => sel.has(c.id))).filter((c) => (c.type === 'text' || c.type === 'lyrics') && ttsText(c).trim()).sort((a, b) => a.start - b.start);
   if (!cs.length) return toast('Khối chữ trống – không có gì để đọc');
   ttsBusy = true; $$('[data-do="tts"]').forEach((b) => (b.disabled = true));
   let done = 0;
   try {
     for (const c of cs) {
       toast(`Đang đọc ${done + 1}/${cs.length}…`, 60000);
-      const prevV = TL.clips.find((x) => x.id === c.ttsId)?.tts?.voice;
-      const voice = cs.length === 1 ? ($('#props [data-tv="voice"]')?.value || TTS.voice) : (prevV && VOICES.some((v) => v.id === prevV) ? prevV : TTS.voice);
+      const voice = one && cs.length === 1 ? ($('#props [data-tv="voice"]')?.value || voiceFor(c)) : voiceFor(c);
       const m = await apiCall(`/api/jobs/${JOB}/tts`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: ttsText(c), voice, emotion: TTS.emotion, rate: TTS.rate})});
       TL.media.push(m);
       const old = TL.clips.find((x) => x.id === c.ttsId);
@@ -905,6 +931,18 @@ async function ttsRun() {
   finally { ttsBusy = false; gcTracks(); $('#props')._for = null; renderProps(); }
 }
 loadVoices();
+async function retranslate(btn) {
+  const c = TL.clips.find((x) => sel.has(x.id)); if (!c?.reup) return;
+  btn.disabled = true; btn.textContent = 'Đang dịch…';
+  try {
+    const r = await apiCall('/api/reup-translate', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({src: c.reup.src, sec: c.dur, speaker: c.reup.speaker, mode: TL.reup?.mode, title: TL.reup?.title})});
+    if (!r.dst) throw new Error('AI không trả câu dịch');
+    c.title.text = r.dst; c.name = r.dst.split('\n')[0]; c.reup.emotion = r.emotion;
+    commit(); toast('Đã dịch lại – bấm "Đọc lại" để đọc giọng câu mới');
+  } catch (e) { toast('Dịch lỗi: ' + e.message, 5000); }
+  $('#props')._for = null; renderProps();
+}
 
 /* ---------- lời bài hát: MỖI CÂU LÀ 1 CLIP riêng (giống phụ đề của Reup Studio) ----------
    Clip câu: type 'lyrics', lines = [1 câu]. Giờ câu tính theo "giờ nguồn" in..in+dur của clip,
@@ -1434,6 +1472,11 @@ function bindProps() {
     else { pending = true; renderTimeline(); pushPlayer(); }
   };
   box.addEventListener('input', (e) => { if (e.target.dataset.k) apply(e.target, false); });
+  box.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.dataset.rs === 'speaker') { const c = TL.clips.find((x) => sel.has(x.id)); c.reup.speaker = t.value; box._for = null; commit(); return; }
+    if (t.dataset.spk) { const p = speakers().find((x) => x.id === t.dataset.spk); p[t.dataset.sk] = t.value; box._for = null; commit(); }
+  });
   box.addEventListener('change', (e) => { const k = e.target.dataset.tv; if (!k) return; TTS[k] = k === 'rate' ? +e.target.value : e.target.value; saveTTS(); if (k === 'rate') $$('[data-tv="rate"]', box).forEach((x) => (x.value = TTS.rate)); });
   box.addEventListener('change', (e) => { if (e.target.dataset.lf) lyricsField(e.target); });
   box.addEventListener('change', (e) => {
@@ -1448,6 +1491,8 @@ function bindProps() {
     const ly = e.target.closest('[data-ly]'); if (ly && ly.tagName === 'BUTTON') return lyricsAction(ly.dataset.ly);
     const d = e.target.closest('[data-do]')?.dataset.do; if (!d) return;
     if (d === 'tts') return ttsRun();
+    if (d === 'retr') return retranslate(e.target.closest('button'));
+    if (d === 'spk-read') return ttsRun(TL.clips.filter((c) => c.reup?.speaker === e.target.closest('button').dataset.id));
     if (d === 'tts-sample') return ttsSample(e.target);
     if (d === 'split') splitAt(); else if (d === 'dup') duplicateSel(); else if (d === 'del') deleteSel();
     else if (d === 'cover-all') { const c = TL.clips.find((x) => sel.has(x.id)); Object.assign(c, {x: 50, y: 50, w: 100, h: 100}); box._for = null; commit(); }

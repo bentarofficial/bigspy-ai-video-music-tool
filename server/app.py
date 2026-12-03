@@ -1542,6 +1542,23 @@ def reup_to_studio(pid: str, body: dict | None = None):
     return {"id": job_id, "notes": notes}
 
 
+@app.post("/api/reup-translate")
+def reup_translate(body: dict):
+    """Studio: dịch lại 1 câu phụ đề từ câu gốc (cùng bộ dịch của Reup Douyin)."""
+    from apps.reup.backend import translate as RT
+    from apps.reup.backend.config import MODES
+    src = str(body.get("src", "")).strip()[:2000]
+    if not src:
+        raise HTTPException(400, "Không có câu gốc để dịch")
+    mode = MODES.get(body.get("mode")) or MODES["zh-vi"]
+    seg = {"id": 1, "src": src, "start": 0, "end": max(float(body.get("sec") or 2), 0.3), "speaker": body.get("speaker")}
+    try:
+        RT.translate_segments([seg], mode, title=str(body.get("title", ""))[:300])
+    except Exception as e:
+        raise HTTPException(500, f"Dịch lỗi: {e}")
+    return {"dst": seg.get("dst", ""), "emotion": seg.get("emotion", "neutral")}
+
+
 @app.post("/api/jobs/{job_id}/tts")
 def studio_tts(job_id: str, body: dict):
     """Studio: đọc 1 đoạn chữ / phụ đề thành giọng (dùng chung bộ giọng của Reup Douyin) -> file âm thanh trong media dự án."""
