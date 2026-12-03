@@ -734,6 +734,7 @@ function renderProps() {
       field('Màu chữ', 'subtitle.color', 'color'), field('Màu tô', 'subtitle.highlightColor', 'color'),
       field('Màu viền', 'subtitle.strokeColor', 'color'), field('Độ dày viền', 'subtitle.strokeWidth', 'range', {min: 0, max: 16, step: 1}),
     ], ly[0]);
+    if (tx.length || ly.length) box.innerHTML += ttsHTML(tx.length + ly.length);
     return;
   }
   if (!cs.length) {
@@ -831,9 +832,77 @@ function renderProps() {
       field('Thời lượng', 'transition.dur', 'range', {min: 0.1, max: 2, step: 0.1, def: 0.5})], c);
     if (!prevOf(c)) h += '<p class="hint">Clip này không nối liền clip trước – chuyển cảnh sẽ hiện ra từ nền.</p>';
   }
+  if (c.type === 'text' || c.type === 'lyrics') h += ttsHTML(1, c);
   h += `<div class="btnrow" style="margin-top:14px"><button class="ghost" data-do="split">✂ Tách</button><button class="ghost" data-do="dup">⧉ Nhân bản</button><button class="ghost danger" data-do="del">🗑 Xoá</button></div>`;
   box.innerHTML = h;
 }
+/* ---------- giọng đọc: chữ / phụ đề -> giọng (bộ giọng chung với Reup Douyin) ---------- */
+const EMOTIONS = {neutral: '😐 Bình thường', happy: '😊 Vui', sad: '😢 Buồn', angry: '😠 Giận', fear: '😱 Sợ', surprise: '😮 Ngạc nhiên', whisper: '🤫 Thì thầm'};
+let VOICES = [], TTS = {voice: '', emotion: 'neutral', rate: 0};
+try { Object.assign(TTS, JSON.parse(localStorage.getItem('ed.tts') || '{}')); } catch {}
+const saveTTS = () => { try { localStorage.setItem('ed.tts', JSON.stringify(TTS)); } catch {} };
+async function loadVoices() {
+  try {
+    const r = await (await fetch('/reup/api/voices')).json();
+    VOICES = r.voices || [];
+    if (r.loading || !VOICES.length) return setTimeout(loadVoices, 4000);
+    if (!VOICES.some((v) => v.id === TTS.voice)) TTS.voice = VOICES[0].id;
+    const box = $('#props'); if (box.querySelector('[data-tv]')) { box._for = null; renderProps(); }
+  } catch { setTimeout(loadVoices, 8000); }
+}
+function ttsText(c) {
+  if (c.type === 'text') return [c.title?.text, c.title?.subtext].filter(Boolean).join('. ');
+  return (c.lines || []).map((l) => (l.words || []).map((w) => w.text).join(' ')).join('. ') || c.name || '';
+}
+function ttsHTML(n, c) {
+  const grp = (lang) => VOICES.filter((v) => v.lang === lang).map((v) => `<option value="${esc(v.id)}" ${v.id === TTS.voice ? 'selected' : ''}>${esc(v.name)}${v.engine === 'edge' ? ' (online)' : ''}</option>`).join('');
+  const vsel = VOICES.length ? `<select data-tv="voice"><optgroup label="Tiếng Việt">${grp('vi')}</optgroup><optgroup label="Tiếng Anh">${grp('en')}</optgroup></select>` : '<select disabled><option>Đang nạp giọng đọc…</option></select>';
+  const has = c && c.ttsId && TL.clips.some((x) => x.id === c.ttsId);
+  return `<h4>🔊 Giọng đọc</h4>
+    <div class="row"><label>Giọng</label>${vsel}</div>
+    <div class="row"><label>Cảm xúc</label><select data-tv="emotion">${Object.entries(EMOTIONS).map(([k, v]) => `<option value="${k}" ${k === TTS.emotion ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div class="row"><label>Tốc độ %</label><input type="range" min="-50" max="100" step="5" value="${TTS.rate}" data-tv="rate"><input type="number" min="-50" max="100" step="5" value="${TTS.rate}" data-tv="rate"></div>
+    <div class="btnrow"><button data-do="tts" ${VOICES.length ? '' : 'disabled'}>🔊 ${has ? 'Đọc lại' : n > 1 ? `Đọc ${n} khối thành giọng` : 'Đọc thành giọng'}</button><button class="ghost" data-do="tts-sample" ${VOICES.length ? '' : 'disabled'}>▶ Nghe thử giọng</button></div>
+    <p class="hint">Giọng đọc được thêm thành clip âm thanh trên track "Giọng đọc", bắt đầu cùng lúc với khối chữ. Đọc lại sẽ thay clip cũ. Thẻ [cười], [thở dài] dùng được với giọng VieNeu.</p>`;
+}
+let ttsAudio;
+async function ttsSample(btn) {
+  btn.disabled = true;
+  try { const r = await apiCall(`/reup/api/voice_sample?voice=${encodeURIComponent(TTS.voice)}`); ttsAudio?.pause(); ttsAudio = new Audio(r.url); ttsAudio.play(); }
+  catch (e) { toast(e.message); } finally { btn.disabled = false; }
+}
+function ttsTrack(s, e, ignore) {
+  const ok = (t) => t && t.kind !== 'main' && !t.locked && !overlaps(t.id, s, e, ignore);
+  const t = TL.tracks.find((x) => x.name === 'Giọng đọc' && ok(x)); if (t) return t;
+  const nt = newTrack('mixed', TL.tracks.length); nt.name = 'Giọng đọc'; return nt;
+}
+let ttsBusy = false;
+async function ttsRun() {
+  if (ttsBusy) return;
+  const cs = TL.clips.filter((c) => sel.has(c.id) && (c.type === 'text' || c.type === 'lyrics') && ttsText(c).trim()).sort((a, b) => a.start - b.start);
+  if (!cs.length) return toast('Khối chữ trống – không có gì để đọc');
+  ttsBusy = true; $$('[data-do="tts"]').forEach((b) => (b.disabled = true));
+  let done = 0;
+  try {
+    for (const c of cs) {
+      toast(`Đang đọc ${done + 1}/${cs.length}…`, 60000);
+      const m = await apiCall(`/api/jobs/${JOB}/tts`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: ttsText(c), voice: TTS.voice, emotion: TTS.emotion, rate: TTS.rate})});
+      TL.media.push(m);
+      const old = TL.clips.find((x) => x.id === c.ttsId);
+      const ign = new Set(old ? [old.id] : []);
+      const tr = old && !overlaps(old.track, c.start, c.start + m.duration, ign) ? track(old.track) : ttsTrack(c.start, c.start + m.duration, ign);
+      if (old) TL.clips.splice(TL.clips.indexOf(old), 1);
+      const a = {id: uid(), track: tr.id, type: 'audio', src: m.src, name: m.name, start: c.start, dur: q(m.duration), in: 0, srcDur: m.duration, volume: 1,
+                 tts: {voice: TTS.voice, emotion: TTS.emotion, rate: TTS.rate, of: c.id}};
+      TL.clips.push(a); c.ttsId = a.id; done++;
+      commit();
+    }
+    toast(`Đã đọc ${done} khối thành giọng`);
+  } catch (e) { toast('Đọc giọng lỗi: ' + e.message, 5000); }
+  finally { ttsBusy = false; gcTracks(); $('#props')._for = null; renderProps(); }
+}
+loadVoices();
+
 /* ---------- lời bài hát: MỖI CÂU LÀ 1 CLIP riêng (giống phụ đề của Reup Studio) ----------
    Clip câu: type 'lyrics', lines = [1 câu]. Giờ câu tính theo "giờ nguồn" in..in+dur của clip,
    nên kéo clip = dời câu, kéo mép = co giãn câu (giờ từng chữ karaoke co giãn theo). */
@@ -1361,6 +1430,7 @@ function bindProps() {
     else { pending = true; renderTimeline(); pushPlayer(); }
   };
   box.addEventListener('input', (e) => { if (e.target.dataset.k) apply(e.target, false); });
+  box.addEventListener('change', (e) => { const k = e.target.dataset.tv; if (!k) return; TTS[k] = k === 'rate' ? +e.target.value : e.target.value; saveTTS(); if (k === 'rate') $$('[data-tv="rate"]', box).forEach((x) => (x.value = TTS.rate)); });
   box.addEventListener('change', (e) => { if (e.target.dataset.lf) lyricsField(e.target); });
   box.addEventListener('change', (e) => {
     const hex = e.target.dataset.hex; if (!hex) return;
@@ -1373,6 +1443,8 @@ function bindProps() {
   box.addEventListener('click', (e) => {
     const ly = e.target.closest('[data-ly]'); if (ly && ly.tagName === 'BUTTON') return lyricsAction(ly.dataset.ly);
     const d = e.target.closest('[data-do]')?.dataset.do; if (!d) return;
+    if (d === 'tts') return ttsRun();
+    if (d === 'tts-sample') return ttsSample(e.target);
     if (d === 'split') splitAt(); else if (d === 'dup') duplicateSel(); else if (d === 'del') deleteSel();
     else if (d === 'cover-all') { const c = TL.clips.find((x) => sel.has(x.id)); Object.assign(c, {x: 50, y: 50, w: 100, h: 100}); box._for = null; commit(); }
     else if (d === 'cover-full') { const c = TL.clips.find((x) => sel.has(x.id)); c.start = 0; c.dur = q(duration()); box._for = null; commit(); }

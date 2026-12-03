@@ -49,6 +49,10 @@ def _cleanup_update_leftovers():
     # bản đóng gói / hồ sơ Chrome Remotion bỏ lại sau các lần render lỗi hoặc bị dừng (có thể tới hàng chục GB)
     from musicvideo import render_tmp
     render_tmp.clean_leftovers(TEMP_DIR, older_than=0)
+    # app con (Reup Douyin) được mount nên sự kiện startup của nó không chạy -> nạp giọng đọc ở đây
+    import threading as _th
+    from apps.reup.backend import voices as _rv
+    _th.Thread(target=_rv.load, daemon=True).start()
 
 STATIC = Path(__file__).parent / "static"
 PUBLIC_DIR.mkdir(parents=True, exist_ok=True)
@@ -1496,6 +1500,34 @@ async def upload_media(job_id: str, file: UploadFile = File(...)):
         while chunk := await file.read(1 << 20):
             out.write(chunk)
     return {"id": _uid(), "name": name, "src": f"jobs/{job_id}/media/{fn}", "type": MEDIA_EXT[ext]}
+
+
+@app.post("/api/jobs/{job_id}/tts")
+def studio_tts(job_id: str, body: dict):
+    """Studio: đọc 1 đoạn chữ / phụ đề thành giọng (dùng chung bộ giọng của Reup Douyin) -> file âm thanh trong media dự án."""
+    job_dir(job_id)
+    from apps.reup.backend import media as RM, tts as RT
+    text = str(body.get("text", "")).strip()[:3000]
+    if not RT.strip_tags(text):
+        raise HTTPException(400, "Không có chữ để đọc")
+    voice = str(body.get("voice") or "vieneu:Hải Đăng")
+    emo = str(body.get("emotion") or "neutral")
+    rate = max(-50, min(100, int(body.get("rate") or 0)))
+    folder = PUBLIC_DIR / "jobs" / job_id / "media"
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = f"tts-{secrets.token_hex(3)}"
+    raw = folder / f"{stem}_src.{RT.EXT.get(voice.partition(':')[0], 'mp3')}"
+    out = folder / f"{stem}.wav"
+    try:
+        RT.synth(text if voice.startswith("vieneu:") else RT.strip_tags(text), voice, raw, emo, rate)
+        RM.to_wav(raw, out, sr=44100)
+    except Exception as e:
+        raise HTTPException(500, f"Đọc giọng lỗi: {e}")
+    finally:
+        raw.unlink(missing_ok=True)
+    dur = round(RM.wav_duration(out), 3)
+    name = "🔊 " + RT.strip_tags(text)[:40]
+    return {"id": _uid(), "name": name, "src": f"jobs/{job_id}/media/{out.name}", "type": "audio", "duration": dur}
 
 
 EXPORTS = EXPORTS_DIR
