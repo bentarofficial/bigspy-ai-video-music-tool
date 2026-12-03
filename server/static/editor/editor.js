@@ -1265,6 +1265,7 @@ function renderSide(force) {
   if (rtab === 'props') return;
   const box = $(`.rbody[data-rbody="${rtab}"]`);
   if (rtab === 'ai') { if (!box.firstChild) renderAI(box); return; }
+  if (rtab === 'agent') return window.renderAgent?.();
   if (!force && box.contains(document.activeElement) && document.activeElement.tagName !== 'BUTTON') return;
   let h = '';
   if (rtab === 'style') {
