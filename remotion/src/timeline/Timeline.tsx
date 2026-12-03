@@ -41,6 +41,7 @@ const useFade = (c: Clip, frames: number) => {
 /** Lớp che mờ: làm mờ phần hình bên dưới trong 1 khung chữ nhật (che phụ đề / logo gốc). */
 const CoverClip: React.FC<{c: Clip; frames: number}> = ({c, frames}) => {
 	const fade = useFade(c, frames);
+	if (c.mode === 'erase') return null;   // xoá chữ: đã vẽ lại nền thẳng trên file video (server), lớp này chỉ để chỉnh vùng
 	const w = c.w ?? 80, h = c.h ?? 14, fe = c.feather ?? 0.3;
 	const mask = fe > 0 ? `radial-gradient(closest-side, #000 ${Math.round((1 - fe) * 100)}%, transparent 100%)` : undefined;
 	return (

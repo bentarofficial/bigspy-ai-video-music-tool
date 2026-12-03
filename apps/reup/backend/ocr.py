@@ -151,19 +151,17 @@ def fit_text(text, box_w, box_h, W, H, font="Arial"):
     return round(max(best[0], 8) / H, 4), best[1]
 
 
-def detect(pid, progress=None, stage=None):
-    from . import pipeline as P, translate
-    from .config import MODES
-    proj, d = P.load(pid), P.pdir(pid)
-    cfg = MODES[proj["mode"]]
-    W, H = proj["video"]["width"], proj["video"]["height"]
+def analyze(video, W, H, cfg, duration, segments=(), title="", progress=None, stage=None):
+    """Dò + dịch chữ cứng trên 1 file video -> [{start, end, x, y, w, h, orig, text?, fs?}] (thời gian & toạ độ theo file,
+    toạ độ là góc trên-trái + rộng/cao, tỉ lệ 0..1). Dùng chung cho Reup Douyin và Studio."""
+    from . import translate
     stage and stage("Đang dò chữ trên video (lần đầu sẽ tải model)")
-    tracks = _tracks(d / proj["source"], W, H, cfg["src"], proj["video"]["duration"], progress)
+    tracks = _tracks(video, W, H, cfg["src"], duration, progress)
     # dải phụ đề cứng: cùng 1 hàng mà có >= 3 câu khác nhau lần lượt hiện -> cả hàng là phụ đề lời thoại
     cy = lambda t: (t["box"][1] + t["box"][3]) / 2
     band = lambda t: [u for u in tracks if abs(cy(u) - cy(t)) < 0.03]
     in_band = lambda t: len({u["text"] for u in band(t)}) >= 3
-    subs = [t for t in tracks if _is_speech(t, proj["segments"]) or in_band(t)]
+    subs = [t for t in tracks if _is_speech(t, segments) or in_band(t)]
     others = [t for t in tracks if t not in subs]
     # chữ không phải lời thoại cùng chỗ, nối tiếp -> gộp (cùng tiêu đề bị OCR tách đoạn)
     merged = []
@@ -177,29 +175,44 @@ def detect(pid, progress=None, stage=None):
         else:
             merged.append({**t, "box": list(t["box"])})
     others = [t for t in merged if t["end"] - t["start"] >= 0.9]
-
     if others:
         stage and stage("Đang dịch chữ trên video bằng Claude")
-        translate.translate_onscreen(others, proj["segments"], cfg, proj.get("name", ""))
+        translate.translate_onscreen(others, list(segments), cfg, title)
+    out = []
+    for t in _merge_subs(subs) + others:
+        x, y, w, h = _pad(t["box"], W, H)
+        it = {"start": round(t["start"], 2), "end": round(t["end"], 2), "x": x, "y": y, "w": w, "h": h, "orig": t["text"]}
+        vi = (t.get("dst") or "").strip()
+        if t in others and vi:
+            tb = t["box"]                       # chữ dịch cỡ ~ chữ gốc, không phình theo khung che
+            fs, vi = fit_text(vi, min(tb[2] - tb[0] + (tb[3] - tb[1]) * H / W, 1), (tb[3] - tb[1]) * 1.6, W, H)
+            it.update(text=vi, fs=fs)
+        out.append(it)
+    return out, len(subs), len(others)
 
+
+def detect(pid, progress=None, stage=None):
+    from . import pipeline as P
+    from .config import MODES
+    proj, d = P.load(pid), P.pdir(pid)
+    cfg = MODES[proj["mode"]]
+    W, H = proj["video"]["width"], proj["video"]["height"]
+    items, n_sub, n_txt = analyze(d / proj["source"], W, H, cfg, proj["video"]["duration"], proj["segments"],
+                                  proj.get("name", ""), progress, stage)
     proj = P.load(pid)                          # người dùng có thể đã sửa trong lúc chạy
     proj["covers"] = [c for c in proj["covers"] if c.get("auto") != "ocr"]
     import time
     nid = int(time.time() * 1000)
-    for t in _merge_subs(subs) + others:
-        x, y, w, h = _pad(t["box"], W, H)
-        c = {"id": nid, "auto": "ocr", "row": "covers", "start": round(t["start"], 2), "end": round(t["end"], 2),
-             "x": x, "y": y, "w": w, "h": h, "orig": t["text"],
+    for it in items:
+        c = {"id": nid, "auto": "ocr", "row": "covers", "start": it["start"], "end": it["end"],
+             "x": it["x"], "y": it["y"], "w": it["w"], "h": it["h"], "orig": it["orig"],
              # mờ vừa đủ xóa nét chữ (theo cỡ chữ), gần như không tối, viền tan rộng -> hòa vào cảnh
              "mode": "erase", "blur": 0.02, "darken": 0.1, "feather": 0.4}   # xoá chữ, vẽ lại nền; đổi sang làm mờ được
-        vi = (t.get("dst") or "").strip()
-        if t in others and vi:
-            tb = t["box"]                       # chữ Việt cỡ ~ chữ gốc, không phình theo khung che
-            fs, vi = fit_text(vi, min(tb[2] - tb[0] + (tb[3] - tb[1]) * H / W, 1), (tb[3] - tb[1]) * 1.6, W, H)
-            c.update(text=vi, fs=fs, tcolor="#ffffff")
+        if it.get("text"):
+            c.update(text=it["text"], fs=it["fs"], tcolor="#ffffff")
         proj["covers"].append(c)
         nid += 1
     P.save(pid, proj)
     stage and stage("Đang xoá chữ cho bản xem trước")
     P.update_clean_preview(pid)
-    return len(subs), len(others)
+    return n_sub, n_txt

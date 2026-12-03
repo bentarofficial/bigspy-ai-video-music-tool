@@ -774,6 +774,7 @@ function renderProps() {
     field('Tối viền', 'adjust.vignette', 'range', {min: 0, max: 100, step: 1, def: 0}),
   ], c) + `<div class="btnrow"><button class="ghost" data-do="adj-reset">↺ Đặt lại màu</button><button class="ghost" data-do="adj-all">Áp màu này cho mọi clip</button></div>
     <p class="hint">Cộng thêm vào bộ lọc chung của cả video (tab Bộ lọc).</p>`;
+  if (c.type === 'video') h += fxHTML(c);
   if (c.type === 'text') {
     const ti = c.title;
     h += groupHTML('Chữ', [
@@ -805,7 +806,10 @@ function renderProps() {
       field('Thời lượng ra', 'title.outDur', 'range', {min: 0.1, max: 3, step: 0.1, def: 0.5}),
     ], c);
   }
-  if (c.type === 'cover') h += groupHTML('Lớp che mờ', [
+  if (c.type === 'cover') h += groupHTML('Lớp che', [
+    field('Kiểu', 'mode', 'select', {def: 'blur', opts: [['blur', 'Làm mờ'], ['erase', 'Xoá chữ (vẽ lại nền)']]}),
+  ], c) + (c.mode === 'erase' ? `<div class="btnrow"><button data-do="erase-apply">🧽 Áp dụng xoá chữ</button></div>
+    <p class="hint">Xoá chữ vẽ lại nền thẳng trên video bên dưới (track Video chính). Đổi vị trí / thời gian khung xong bấm lại để cập nhật. Lớp này không hiện khi phát.</p>` : '') + groupHTML('', [
     field('Độ mờ', 'blur', 'range', {min: 0, max: 60, step: 1, def: 14}),
     field('Độ tối', 'darken', 'range', {min: 0, max: 0.9, step: 0.01, def: 0.15}),
     field('Mềm viền', 'feather', 'range', {min: 0, max: 1, step: 0.02, def: 0.3}),
@@ -931,6 +935,105 @@ async function ttsRun(list) {
   finally { ttsBusy = false; gcTracks(); $('#props')._for = null; renderProps(); }
 }
 loadVoices();
+
+/* ---------- công cụ video: quay ngược, lật, đóng băng, xoá chữ, dịch chữ trên video ---------- */
+function fxHTML(c) {
+  const mode = TL.reup?.mode || localStorage.getItem('ed.ocrMode') || 'zh-vi';
+  return `<h4>✨ Hiệu ứng đoạn</h4>
+    <div class="btnrow"><button class="ghost" data-do="fx-reverse">⏪ Quay ngược</button><button class="ghost" data-do="fx-hflip">⇋ Lật ngang</button><button class="ghost" data-do="fx-vflip">⇅ Lật dọc</button></div>
+    <div class="btnrow"><button class="ghost" data-do="freeze">❄ Đóng băng 3 giây tại đầu phát</button>${c.fxOf ? '<button class="ghost" data-do="fx-reset">↺ Bỏ hiệu ứng</button>' : ''}</div>
+    <h4>🔤 Chữ trên video</h4>
+    ${TL.reup ? '' : `<div class="row"><label>Chữ gốc</label><select data-ons="mode">${[['zh-vi', 'Trung → Việt'], ['en-vi', 'Anh → Việt'], ['vi-en', 'Việt → Anh']].map(([k, n]) => `<option value="${k}" ${k === mode ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`}
+    <div class="btnrow"><button class="ghost" data-do="onscreen">🔤 Dịch chữ trên video</button></div>
+    <p class="hint">Tự tìm chữ cứng trên clip (phụ đề, tiêu đề…): phụ đề lời thoại được xoá, chữ khác được dịch và đè lên đúng chỗ.</p>`;
+}
+const selVideo = () => TL.clips.find((x) => sel.has(x.id) && x.type === 'video');
+async function busy(btn, label, fn) {
+  const old = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = label; }
+  try { return await fn(); } catch (e) { toast(e.message, 5000); } finally { if (btn?.isConnected) { btn.disabled = false; btn.textContent = old; } }
+}
+async function clipFx(fx, btn) {
+  const c = selVideo(); if (!c) return;
+  await busy(btn, 'Đang xử lý…', async () => {
+    const span = c.dur * (c.speed || 1);
+    const r = await apiCall(`/api/jobs/${JOB}/clip-fx`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({src: c.src, in: c.in || 0, span, fx})});
+    c.fxOf ??= {src: c.src, in: c.in || 0, srcDur: c.srcDur, eraseOf: c.eraseOf};
+    Object.assign(c, {src: r.src, in: 0, srcDur: r.duration, loop: false}); delete c.eraseOf;
+    commit(); toast({reverse: 'Đã quay ngược đoạn này', hflip: 'Đã lật ngang', vflip: 'Đã lật dọc'}[fx]);
+  });
+  $('#props')._for = null; renderProps();
+}
+function fxReset() {
+  const c = selVideo(); if (!c?.fxOf) return;
+  const o = c.fxOf; Object.assign(c, {src: o.src, in: o.in, srcDur: o.srcDur}); if (o.eraseOf) c.eraseOf = o.eraseOf; delete c.fxOf;
+  commit(); $('#props')._for = null; renderProps();
+}
+async function freezeAt(btn) {
+  const c = selVideo(); if (!c) return;
+  const t = q(clamp(T, c.start, c.start + c.dur - 1 / fps()));
+  await busy(btn, 'Đang chụp khung…', async () => {
+    const r = await apiCall(`/api/jobs/${JOB}/clip-fx`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({src: c.src, fx: 'frame', t: (c.in || 0) + (t - c.start) * (c.speed || 1)})});
+    const D = 3;
+    if (t > c.start + 1e-3) {   // tách clip tại đầu phát, phần sau lùi ra sau 3 giây
+      const b = {...c, id: uid(), start: t, dur: q(c.start + c.dur - t), in: (c.in || 0) + (t - c.start) * (c.speed || 1)}; delete b.transition;
+      c.dur = q(t - c.start); TL.clips.push(b);
+    }
+    for (const x of TL.clips) if (x.track === c.track && x.start >= t - 1e-3) x.start = q(x.start + D);
+    const im = {id: uid(), track: c.track, type: 'image', src: r.src, name: '❄ Đóng băng', start: t, dur: D, in: 0,
+                fit: c.fit, bgBlur: c.bgBlur, x: c.x, y: c.y, scale: c.scale, rotation: c.rotation, adjust: c.adjust};
+    TL.clips.push(im); TL.media.push({id: uid(), name: '❄ Đóng băng', src: r.src, type: 'image'});
+    sel = new Set([im.id]); commit(); renderMedia(); toast('Đã đóng băng 3 giây – kéo mép clip ảnh để đổi độ dài');
+  });
+}
+async function eraseApply(btn) {
+  await busy(btn, 'Đang xoá chữ… (có thể mất 1–2 phút)', async () => {
+    await save();
+    const r = await apiCall(`/api/jobs/${JOB}/erase`, {method: 'POST'});
+    const ids = [...sel]; Object.assign(TL, r.timeline); sel = new Set(ids.filter(clip)); commit();
+    toast(r.clips ? `Đã xoá chữ trên ${r.clips} đoạn video` : 'Không có đoạn Video chính nào nằm dưới lớp xoá chữ');
+  });
+}
+function namedTrack(name, s, e) {
+  const t = TL.tracks.find((x) => x.name === name && x.kind !== 'main' && !x.locked && !overlaps(x.id, s, e, new Set()));
+  if (t) return t;
+  const nt = newTrack('mixed', 0); nt.name = name; return nt;
+}
+async function onscreenRun(btn) {
+  const c = selVideo(); if (!c) return;
+  const mode = TL.reup?.mode || $('#props [data-ons="mode"]')?.value || 'zh-vi';
+  await busy(btn, 'Đang dò chữ…', async () => {
+    await save();
+    await apiCall(`/api/jobs/${JOB}/onscreen`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({clip: c.id, mode})});
+    let st;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 2000));
+      st = await apiCall(`/api/jobs/${JOB}/onscreen`);
+      toast(`🔤 ${st.stage || 'Đang dò chữ'}${st.running && st.progress ? ' ' + Math.round(st.progress * 100) + '%' : ''}`, 4000);
+      if (!st.running) break;
+    }
+    if (st.error) throw new Error('Dò chữ lỗi: ' + st.error);
+    const items = st.items || [];
+    if (!items.length) return toast('Không thấy chữ cứng nào trên clip này');
+    for (const it of items) {
+      const cv = namedTrack('Xoá chữ', it.start, it.start + it.dur);
+      TL.clips.push({id: uid(), track: cv.id, type: 'cover', mode: 'erase', name: '🧽 ' + it.orig.slice(0, 30), start: it.start, dur: it.dur,
+                     x: it.x, y: it.y, w: it.w, h: it.h, blur: 14, darken: 0.1, feather: 0.4});
+      if (it.text) {
+        const tt = namedTrack('Chữ dịch', it.start, it.start + it.dur);
+        TL.clips.push({id: uid(), track: tt.id, type: 'text', start: it.start, dur: it.dur, name: it.text, title: {
+          enabled: true, text: it.text, subtext: '', start: 0, duration: it.dur, fontFamily: 'Arial, sans-serif', fontSize: Math.max(it.fs || 40, 12),
+          color: '#ffffff', strokeColor: '#000000', strokeWidth: Math.max(Math.round((it.fs || 40) / 14), 1), bold: true, shadow: true,
+          x: it.x, y: it.y, animIn: 'none', animOut: 'none', animation: 'none', inDur: 0.1, outDur: 0.1}});
+      }
+    }
+    commit(); toast(st.stage + ' – đang xoá chữ trên video…', 6000);
+    await save();
+    const r = await apiCall(`/api/jobs/${JOB}/erase`, {method: 'POST'});
+    const ids = [...sel]; Object.assign(TL, r.timeline); sel = new Set(ids.filter(clip)); commit();
+    toast(st.stage);
+  });
+  $('#props')._for = null; renderProps();
+}
 async function retranslate(btn) {
   const c = TL.clips.find((x) => sel.has(x.id)); if (!c?.reup) return;
   btn.disabled = true; btn.textContent = 'Đang dịch…';
@@ -1440,7 +1543,7 @@ function bindProps() {
     let v = el.type === 'checkbox' ? el.checked : el.value;
     if (el.dataset.n !== undefined) { v = parseFloat(v); if (isNaN(v)) return; }
     if (k === 'speed' || k === 'fps') v = parseFloat(v);
-    if (k === 'fit') setTimeout(() => { box._for = null; renderProps(); }, 0);
+    if (k === 'fit' || k === 'mode') setTimeout(() => { box._for = null; renderProps(); }, 0);
     const picked = TL.clips.filter((x) => sel.has(x.id));
     const want = k.startsWith('title.') ? 'text' : k.startsWith('subtitle.') ? 'lyrics' : null;
     const c = (want && picked.find((x) => x.type === want)) || picked[0];
@@ -1474,6 +1577,7 @@ function bindProps() {
   box.addEventListener('input', (e) => { if (e.target.dataset.k) apply(e.target, false); });
   box.addEventListener('change', (e) => {
     const t = e.target;
+    if (t.dataset.ons) { try { localStorage.setItem('ed.ocrMode', t.value); } catch {} return; }
     if (t.dataset.rs === 'speaker') { const c = TL.clips.find((x) => sel.has(x.id)); c.reup.speaker = t.value; box._for = null; commit(); return; }
     if (t.dataset.spk) { const p = speakers().find((x) => x.id === t.dataset.spk); p[t.dataset.sk] = t.value; box._for = null; commit(); }
   });
@@ -1491,6 +1595,11 @@ function bindProps() {
     const ly = e.target.closest('[data-ly]'); if (ly && ly.tagName === 'BUTTON') return lyricsAction(ly.dataset.ly);
     const d = e.target.closest('[data-do]')?.dataset.do; if (!d) return;
     if (d === 'tts') return ttsRun();
+    if (d === 'erase-apply') return eraseApply(e.target.closest('button'));
+    if (d === 'onscreen') return onscreenRun(e.target.closest('button'));
+    if (d === 'freeze') return freezeAt(e.target.closest('button'));
+    if (d === 'fx-reset') return fxReset();
+    if (d.startsWith('fx-')) return clipFx(d.slice(3), e.target.closest('button'));
     if (d === 'retr') return retranslate(e.target.closest('button'));
     if (d === 'spk-read') return ttsRun(TL.clips.filter((c) => c.reup?.speaker === e.target.closest('button').dataset.id));
     if (d === 'tts-sample') return ttsSample(e.target);

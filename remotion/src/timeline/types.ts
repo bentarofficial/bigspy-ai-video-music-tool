@@ -89,6 +89,7 @@ export type Clip = {
 	w?: number;
 	h?: number;
 	blur?: number;
+	mode?: 'blur' | 'erase';
 	darken?: number;
 	feather?: number;
 	/** nhóm: các clip cùng group được chọn / kéo cùng nhau */

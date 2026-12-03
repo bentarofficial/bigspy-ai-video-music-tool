@@ -1542,6 +1542,62 @@ def reup_to_studio(pid: str, body: dict | None = None):
     return {"id": job_id, "notes": notes}
 
 
+def _saved_tl(d: Path) -> dict:
+    f = d / "timeline.json"
+    if not f.exists():
+        raise HTTPException(404, "Dự án chưa có timeline")
+    return json.loads(f.read_text(encoding="utf-8"))
+
+
+@app.post("/api/jobs/{job_id}/erase")
+def studio_erase(job_id: str):
+    """Áp các lớp "Xoá chữ" lên file video bên dưới (vẽ lại nền). Đọc timeline đã lưu, ghi lại, trả timeline mới."""
+    from server import studio_fx
+    d = job_dir(job_id)
+    tl = _saved_tl(d)
+    try:
+        n = studio_fx.apply_erase(PUBLIC_DIR, job_id, tl)
+    except Exception as e:
+        raise HTTPException(500, f"Xoá chữ lỗi: {e}")
+    (d / "timeline.json").write_text(json.dumps(tl, ensure_ascii=False), encoding="utf-8")
+    return {"timeline": tl, "clips": n}
+
+
+@app.post("/api/jobs/{job_id}/onscreen")
+def studio_onscreen(job_id: str, body: dict):
+    from server import studio_fx
+    d = job_dir(job_id)
+    try:
+        studio_fx.onscreen_start(PUBLIC_DIR, job_id, _saved_tl(d), str(body.get("clip", "")), str(body.get("mode") or "zh-vi"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@app.get("/api/jobs/{job_id}/onscreen")
+def studio_onscreen_status(job_id: str):
+    from server import studio_fx
+    return studio_fx.ONSCREEN.get(job_id) or {"running": False}
+
+
+@app.post("/api/jobs/{job_id}/clip-fx")
+def studio_clip_fx(job_id: str, body: dict):
+    from server import studio_fx
+    job_dir(job_id)
+    fx = str(body.get("fx"))
+    if fx not in {"reverse", "hflip", "vflip", "frame"}:
+        raise HTTPException(400, "Hiệu ứng không hợp lệ")
+    src = str(body.get("src", ""))
+    if ".." in src or src.startswith(("/", "\\")) or ":" in src:
+        raise HTTPException(400, "Đường dẫn không hợp lệ")
+    try:
+        if fx == "frame":
+            return studio_fx.frame(PUBLIC_DIR, job_id, src, float(body.get("t") or 0))
+        return studio_fx.clip_fx(PUBLIC_DIR, job_id, src, float(body.get("in") or 0), max(float(body.get("span") or 0), 0.05), fx)
+    except Exception as e:
+        raise HTTPException(500, f"Xử lý video lỗi: {e}")
+
+
 @app.post("/api/reup-translate")
 def reup_translate(body: dict):
     """Studio: dịch lại 1 câu phụ đề từ câu gốc (cùng bộ dịch của Reup Douyin)."""
