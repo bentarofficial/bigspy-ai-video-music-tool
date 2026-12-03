@@ -54,14 +54,15 @@ def _fit_size(c, vw, vh, W, H):
     return max(2, round(dw * s / 2) * 2), max(2, round(dh * s / 2) * 2)
 
 
-def _mask(path: Path, w: int, h: int, fe: float):
-    """Mặt nạ viền mềm hình chữ nhật (giống CoverClip của Studio)."""
+def _mask(path: Path, w: int, h: int, core: tuple, f: float):
+    """Mặt nạ lớp che (giống CoverClip của Studio): lõi (x, y, w, h) đặc, ra ngoài lõi mờ dần trong f px."""
     from PIL import Image
     import numpy as np
-    band = max(fe * min(w, h) / 2, 0.001)
-    x = np.minimum(np.arange(w) + 0.5, w - np.arange(w) - 0.5) / band
-    y = np.minimum(np.arange(h) + 0.5, h - np.arange(h) - 0.5) / band
-    m = np.clip(np.minimum.outer(y, x), 0, 1) if fe > 0 else np.ones((h, w))
+    x, y, bw, bh = core
+    f = max(f, 0.001)
+    dx = np.maximum(np.maximum(x - (np.arange(w) + 0.5), (np.arange(w) + 0.5) - (x + bw)), 0)
+    dy = np.maximum(np.maximum(y - (np.arange(h) + 0.5), (np.arange(h) + 0.5) - (y + bh)), 0)
+    m = np.clip(1 - np.maximum.outer(dy, dx) / f, 0, 1)
     Image.fromarray((m * 255).astype("uint8"), "L").save(path)
 
 
@@ -185,11 +186,15 @@ def build(tl: dict, public: Path, work: Path, out: Path, remotion_dir: Path, opt
             fc.append(f"{v}[t{n}]overlay={tx}:{ty}:eof_action=pass:{en}[v{n}]")
             v = f"[v{n}]"
         else:   # lớp che mờ: cắt vùng khung hình bên dưới -> làm mờ + tối -> đè lại qua mặt nạ viền mềm
-            cw, ch = max(round(float(c.get("w", 80)) / 100 * W / 2) * 2, 4), max(round(float(c.get("h", 14)) / 100 * H / 2) * 2, 4)
-            cx, cy = round(float(c.get("x", 50)) / 100 * W - cw / 2), round(float(c.get("y", 85)) / 100 * H - ch / 2)
-            cx, cy = min(max(cx, 0), W - cw), min(max(cy, 0), H - ch)
+            # viền mềm toả RA NGOÀI khung: lõi che kín đúng khung đã vẽ (chữ sát mép không bị lộ)
+            bw, bh = max(float(c.get("w", 80)) / 100 * W, 4), max(float(c.get("h", 14)) / 100 * H, 4)
+            bx, by = float(c.get("x", 50)) / 100 * W - bw / 2, float(c.get("y", 85)) / 100 * H - bh / 2
+            f = float(c.get("feather", 0.3)) * min(bw, bh) / 2
+            cx, cy = max(int(bx - f), 0) // 2 * 2, max(int(by - f), 0) // 2 * 2
+            cw = max((min(int(bx + bw + f + 1), W) - cx) // 2 * 2, 4)
+            ch = max((min(int(by + bh + f + 1), H) - cy) // 2 * 2, 4)
             mp = work / f"mask{n}.png"
-            _mask(mp, cw, ch, float(c.get("feather", 0.3)))
+            _mask(mp, cw, ch, (bx - cx, by - cy, bw, bh), f)
             k = add("-loop", "1", "-t", f"{d:.3f}", "-i", str(mp))
             dk = float(c.get("darken", 0.15))
             fc.append(f"{v}split[c{n}a][c{n}b]")

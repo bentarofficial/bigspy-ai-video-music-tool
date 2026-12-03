@@ -338,15 +338,17 @@ $('#addTextBtn').onclick = () => {
 
 // Vẽ lớp kính mờ: cắt vùng video -> blur + tối -> viền tan mềm (giống bộ lọc FFmpeg khi xuất)
 function drawCover(el, c, W, H) {
-  const cv = el.querySelector('canvas'), w = Math.max(Math.round(c.w * W), 2), h = Math.max(Math.round(c.h * H), 2);
+  // viền mềm toả RA NGOÀI khung: lõi che kín đúng khung đã vẽ (chữ sát mép không bị lộ)
+  const cv = el.querySelector('canvas'), bw = Math.max(Math.round(c.w * W), 2), bh = Math.max(Math.round(c.h * H), 2);
+  const f = Math.round((c.feather ?? .3) * Math.min(bw, bh) / 2), w = bw + 2 * f, h = bh + 2 * f;
   cv.width = w; cv.height = h;
+  Object.assign(cv.style, { position: 'absolute', left: -f + 'px', top: -f + 'px', width: w + 'px', height: h + 'px', pointerEvents: 'none' });
   const ctx = cv.getContext('2d'), vw = video.videoWidth, vh = video.videoHeight;
   if (!vw) return;
-  const blur = (c.blur ?? .012) * H, pad = blur * 3, sx = vw / W, sy = vh / H;
+  const blur = (c.blur ?? .012) * H, pad = blur * 3 + f, sx = vw / W, sy = vh / H;
   ctx.filter = `blur(${blur}px) brightness(${1 - (c.darken ?? .15)})`;
-  ctx.drawImage(video, (c.x * W - pad) * sx, (c.y * H - pad) * sy, (w + 2 * pad) * sx, (h + 2 * pad) * sy, -pad, -pad, w + 2 * pad, h + 2 * pad);
+  ctx.drawImage(video, (c.x * W - pad) * sx, (c.y * H - pad) * sy, (bw + 2 * pad) * sx, (bh + 2 * pad) * sy, f - pad, f - pad, bw + 2 * pad, bh + 2 * pad);
   ctx.filter = 'none';
-  const f = (c.feather ?? .3) * Math.min(w, h) / 2;
   if (f < 1) return;
   ctx.globalCompositeOperation = 'destination-in';
   for (const [x1, y1, len] of [[w, 0, w], [0, h, h]]) {

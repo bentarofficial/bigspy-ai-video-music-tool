@@ -504,6 +504,18 @@ def _mask(path, w, h, feather):
     img.filter(ImageFilter.GaussianBlur(f / 2)).save(path)
 
 
+def _edge_mask(path, w, h, core, f):
+    """Mặt nạ lớp che: lõi (x, y, w, h) đặc 255, ra ngoài lõi giảm tuyến tính về 0 trong f px."""
+    from PIL import Image
+    import numpy as np
+    x, y, bw, bh = core
+    f = max(f, 0.001)
+    dx = np.maximum(np.maximum(x - (np.arange(w) + 0.5), (np.arange(w) + 0.5) - (x + bw)), 0)
+    dy = np.maximum(np.maximum(y - (np.arange(h) + 0.5), (np.arange(h) + 0.5) - (y + bh)), 0)
+    m = np.clip(1 - np.maximum.outer(dy, dx) / f, 0, 1)
+    Image.fromarray((m * 255).astype("uint8"), "L").save(path)
+
+
 _FONT_FILES = {"Arial": ("arial", "arialbd"), "Tahoma": ("tahoma", "tahomabd"), "Segoe UI": ("segoeui", "segoeuib"),
                "Verdana": ("verdana", "verdanab"), "Times New Roman": ("times", "timesbd")}
 
@@ -751,9 +763,14 @@ def export(pid, opts=None):
             v = f"[{add_input('-i', clean)}:v]"
             set_job(pid, "Đang xuất video")
         for i, c in enumerate([c for c in proj["covers"] if c.get("mode") != "erase"]):
-            cw, ch = max(int(c["w"] * W) // 2 * 2, 4), max(int(c["h"] * H) // 2 * 2, 4)
-            cx, cy = int(c["x"] * W), int(c["y"] * H)
-            _mask(d / f"mask{i}.png", cw, ch, c.get("feather", 0.3) * min(cw, ch) / 2)
+            # viền mềm toả RA NGOÀI khung: lõi che kín đúng khung đã vẽ (chữ sát mép không bị lộ)
+            bw, bh = max(int(c["w"] * W), 4), max(int(c["h"] * H), 4)
+            f = int(c.get("feather", 0.3) * min(bw, bh) / 2)
+            x0, y0 = max(int(c["x"] * W) - f, 0), max(int(c["y"] * H) - f, 0)
+            x1, y1 = min(int(c["x"] * W) + bw + f, W), min(int(c["y"] * H) + bh + f, H)
+            cx, cy = x0 // 2 * 2, y0 // 2 * 2
+            cw, ch = max((x1 - cx) // 2 * 2, 4), max((y1 - cy) // 2 * 2, 4)
+            _edge_mask(d / f"mask{i}.png", cw, ch, (int(c["x"] * W) - cx, int(c["y"] * H) - cy, bw, bh), f)
             # chỉ làm mờ đúng đoạn lớp che hiện (trim) -> nhiều lớp che không làm xuất chậm
             a0, a1 = float(c["start"]), float(c["end"])
             k = add_input("-loop", "1", "-t", f"{a1 + 0.5:.3f}", "-i", f"mask{i}.png")

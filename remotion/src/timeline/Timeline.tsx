@@ -44,16 +44,17 @@ const CoverClip: React.FC<{c: Clip; frames: number}> = ({c, frames}) => {
 	const {width: W, height: H} = useVideoConfig();
 	if (c.mode === 'erase') return null;   // xoá chữ: đã vẽ lại nền thẳng trên file video (server), lớp này chỉ để chỉnh vùng
 	const w = c.w ?? 80, h = c.h ?? 14, fe = c.feather ?? 0.3;
-	// viền mềm hình chữ nhật (như Reup Douyin): lõi che kín cả khung, chỉ dải viền = feather × nửa cạnh ngắn mới mờ dần
+	// viền mềm toả RA NGOÀI khung: lõi che kín đúng khung đã vẽ (chữ sát mép khung không bị lộ)
 	const band = (fe * Math.min((w / 100) * W, (h / 100) * H)) / 2;
-	const px = Math.min((band / ((w / 100) * W)) * 100, 50), py = Math.min((band / ((h / 100) * H)) * 100, 50);
+	const ow = (w / 100) * W + 2 * band, oh = (h / 100) * H + 2 * band;
+	const px = Math.min((band / ow) * 100, 50), py = Math.min((band / oh) * 100, 50);
 	const mask = fe > 0
 		? `linear-gradient(to right, transparent 0%, #000 ${px}%, #000 ${100 - px}%, transparent 100%), linear-gradient(to bottom, transparent 0%, #000 ${py}%, #000 ${100 - py}%, transparent 100%)`
 		: undefined;
 	return (
 		<div
 			style={{
-				position: 'absolute', left: `${(c.x ?? 50) - w / 2}%`, top: `${(c.y ?? 85) - h / 2}%`, width: `${w}%`, height: `${h}%`,
+				position: 'absolute', left: ((c.x ?? 50) - w / 2) / 100 * W - band, top: ((c.y ?? 85) - h / 2) / 100 * H - band, width: ow, height: oh,
 				opacity: fade * (c.opacity ?? 1), backdropFilter: `blur(${c.blur ?? 14}px)`, WebkitBackdropFilter: `blur(${c.blur ?? 14}px)`,
 				backgroundColor: `rgba(0,0,0,${c.darken ?? 0.15})`, borderRadius: 8,
 				maskImage: mask, WebkitMaskImage: mask, maskSize: '100% 100%', WebkitMaskSize: '100% 100%',

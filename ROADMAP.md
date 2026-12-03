@@ -67,7 +67,7 @@ Ghi chú: các mục cũ về v1.0.4 và README đã được đối chiếu, c�
 
 ### Cần kiểm tra
 - [ ] **Xuất nhanh bằng FFmpeg** (`server/fast_export.py`, `4971996`): mới chạy code trực tiếp; cần bấm Xuất từ Studio trong app và thử timeline do MV agent dựng (ảnh nền mờ + fade).
-- [ ] **Vị trí ô che phụ đề gốc**: phụ đề tiếng Trung vẫn lộ một phần phía trên ô che mờ (cả Remotion và FFmpeg) – cần sửa cách đặt ô che.
+- [x] **Vị trí ô che phụ đề gốc**: nguyên nhân là viền mềm ăn vào trong khung, chữ sát mép trên chỉ mờ một nửa. Nay viền mềm toả ra ngoài, lõi che kín đúng khung đã vẽ (Studio/Remotion, xuất nhanh FFmpeg, Reup Douyin xem trước + xuất). Đã thử trên khung hình thật; chưa xuất trọn video trong app.
 - [ ] **Lưu mẫu xuất / Chỉ xuất một đoạn** (`122dc66`, `bc284d3`): chưa mở hộp thoại trong app và chưa xuất thật.
 - [ ] **Nút Huỷ xuất** trong Studio: chưa bấm thử trong app thật.
 - [ ] **Hàng chờ dự án**: mới thử logic với tiến trình giả; cần tạo 2–3 video thật liên tiếp và xuất video khi đang tạo.
