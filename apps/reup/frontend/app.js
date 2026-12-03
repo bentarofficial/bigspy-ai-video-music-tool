@@ -1459,20 +1459,40 @@ $('#exportDlg').onclose = async () => {
 
 loadHome().then(() => { const id = new URLSearchParams(location.search).get('p'); if (id) { history.replaceState(null, '', location.pathname); openProject(id); } });
 
-/* Bigspy AI Studio: chuyển dự án sang Studio chung (phụ đề, giọng đọc, lớp che… thành clip trên timeline) */
-$('#studioBtn').onclick = async () => {
-  if (!P) return;
-  if (P.status === 'processing') return toast('Dự án đang xử lý – chờ xong rồi mở trong Studio');
-  const b = $('#studioBtn'); b.disabled = true; b.textContent = 'Đang chuyển…';
+/* Bigspy AI Studio: Reup Douyin chỉ còn phần TẠO (tải video -> nhận giọng, dịch, đọc giọng). Chỉnh sửa & xuất làm trong Studio chung:
+   dự án xử lý xong tự mở Studio, mở dự án cũ cũng vào Studio. */
+async function goStudio(id, btn) {
+  const b = btn || $('#studioBtn');
+  if (b) { b.disabled = true; b.textContent = 'Đang mở Studio…'; }
   try {
-    await flushSave();
-    const r = await fetch(`/api/reup/${P.id}/studio`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    let j = await r.json(); if (!r.ok) throw new Error(j.detail || 'Lỗi');
-    if (j.stale && confirm('Dự án này đã được mở trong Studio trước đó, nhưng bạn đã sửa thêm ở đây.\n\nOK = chuyển lại thành dự án Studio mới (theo bản hiện tại)\nHuỷ = mở dự án Studio cũ')) {
-      const r2 = await fetch(`/api/reup/${P.id}/studio`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"fresh":true}' });
-      j = await r2.json(); if (!r2.ok) throw new Error(j.detail || 'Lỗi');
-    }
+    if (P && P.id === id) await flushSave();
+    const call = async (fresh) => {
+      const r = await fetch(`/api/reup/${id}/studio`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fresh }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.detail || 'Lỗi'); return j;
+    };
+    let j = await call(false);
+    if (j.stale && confirm('Dự án này đã được mở trong Studio trước đó, nhưng bạn đã sửa thêm ở bản Reup Douyin.\n\nOK = chuyển lại thành dự án Studio mới (theo bản hiện tại)\nHuỷ = mở dự án Studio cũ')) j = await call(true);
     if (j.notes) alert(j.notes);
     location.href = `/editor?id=${j.id}`;
-  } catch (e) { toast('Mở trong Studio lỗi: ' + e.message); b.disabled = false; b.textContent = '🎬 Mở trong Studio'; }
+  } catch (e) { toast('Mở trong Studio lỗi: ' + e.message); if (b) { b.disabled = false; b.textContent = '🎬 Mở trong Studio'; } }
+}
+$('#studioBtn').onclick = () => { if (!P) return; if (P.status === 'processing') return toast('Dự án đang xử lý – xong sẽ tự mở trong Studio'); goStudio(P.id); };
+
+const _openEditor = openProject;
+let studioWatch;
+openProject = async function (id) {
+  const p = await api('api/projects/' + id);
+  if (p.status !== 'processing') return goStudio(id);
+  await _openEditor(id);                         // đang xử lý: xem tiến độ ở đây, xong tự chuyển sang Studio
+  toast('Đang xử lý – xong sẽ tự mở trong Studio để chỉnh sửa và xuất', 6000);
+  clearInterval(studioWatch);
+  studioWatch = setInterval(async () => {
+    const q = await api('api/projects/' + id).catch(() => null);
+    if (!q || q.status === 'processing') return;
+    clearInterval(studioWatch);
+    if (q.job?.error) return toast('Xử lý lỗi: ' + q.job.error, 8000);
+    goStudio(id);
+  }, 3000);
 };
+// dự án trống: dựng thẳng trong Studio (trang tổng quan mở sẵn hộp "Dự án mới")
+$('#newBlankBtn').onclick = () => { location.href = '/?new=1'; };

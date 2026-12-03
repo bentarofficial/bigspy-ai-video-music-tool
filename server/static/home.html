@@ -220,6 +220,7 @@ document.getElementById('newBlank').onclick = () => {
     } catch (e) { ok.disabled = false; alert(e.message); }
   };
 };
+if (new URLSearchParams(location.search).get('new')) { history.replaceState(null, '', '/'); setTimeout(() => document.getElementById('newBlank').click(), 0); }
 async function load() {
   try { data = await (await fetch('/api/overview')).json(); render(); } catch {}
   setTimeout(load, data?.running?.length ? 3000 : 15000);   // việc đang chạy -> cập nhật nhanh hơn
