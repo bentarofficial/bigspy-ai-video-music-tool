@@ -6,6 +6,7 @@
     {name: 'Reup Douyin', icon: '🎬', href: '/reup/', uses: ['ai']},
     {name: 'Music Video', icon: '🎵', href: '/music', uses: ['ai', 'pixabay', 'tiktok']},
     {name: 'Voice Studio', icon: '🎙️', href: '/voice/', uses: ['voice']},
+    {name: 'Tạo video Karaoke', icon: '🎤', href: '/karaoke', uses: ['pexels']},
   ];
   window.STUDIO = {tabs: TABS};
   const here = location.pathname;
@@ -26,7 +27,7 @@
     const fi = document.createElement('link'); fi.rel = 'icon'; fi.type = 'image/png'; fi.href = '/favicon.png'; document.head.appendChild(fi);
   }
   const st = document.createElement('style');
-  st.textContent = `#appTabs{position:fixed;top:0;left:0;right:0;width:auto;height:34px;margin:0;box-sizing:border-box;z-index:99999;display:flex;flex-direction:row;gap:2px;padding:0 8px;align-items:flex-end;background:#0c0c0f;border-bottom:1px solid #2a2a30;font:13px system-ui,sans-serif}
+  st.textContent = `#appTabs{position:fixed;top:0;left:0;right:0;width:auto;height:34px;margin:0;box-sizing:border-box;z-index:99999;display:flex;flex-direction:row;gap:2px;padding:0 8px;overflow-x:auto;white-space:nowrap;align-items:flex-end;background:#0c0c0f;border-bottom:1px solid #2a2a30;font:13px system-ui,sans-serif}
 #appTabs .brand{display:flex;align-items:center;gap:8px;margin-right:10px;padding:5px 14px 5px 8px!important;color:#e6e6e9!important;white-space:nowrap}
 #appTabs .brand img{width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.12)}
 #appTabs .brand b{font-size:13px;font-weight:600}

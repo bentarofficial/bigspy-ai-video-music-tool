@@ -116,3 +116,12 @@ scripts/               start.ps1 / stop.ps1
 - Pixabay giới hạn khoảng 100 request/phút. Clip đã tải được dùng lại ở `remotion/public/clips/`.
 - Remotion miễn phí cho cá nhân và công ty từ 3 người trở xuống. Nếu thương mại hóa ở quy mô lớn hơn thì cần mua license.
 - Bài hát có bản quyền vẫn có thể bị Content ID chặn khi đăng lên mạng xã hội.
+
+## Tab 4: Tạo video Karaoke
+
+1. Mở **Tạo video Karaoke**. Chọn **bản có lời** để canh giọng và **beat không lời cùng bản phối** để làm tiếng xuất. Dán lời đúng theo bản hát; nếu hai file bắt đầu lệch nhau, để app tự khớp hoặc nhập số giây (dương nếu chữ cần hiện muộn hơn).
+2. Để tự lấy cảnh, tạo key ở [Pexels API](https://www.pexels.com/api/), ghi `PEXELS_API_KEY=...` vào file `.env` tại thư mục app, rồi mở lại Studio. Không gửi key trong chat và không commit `.env`. Chọn nền Pexels và nhập chủ đề, ví dụ `spring blossoms`. Chọn nền tĩnh nếu không muốn dùng key.
+3. App dùng Whisper để canh từng chữ. Video ngang 1920×1080 dùng beat không lời, có câu kế tiếp, đếm vào câu và chuyển cảnh tan 1 giây. Pexels chỉ lấy cảnh không lặp trong bài hoặc giữa các bài karaoke đã dựng trên dữ liệu hiện tại; nếu thiếu cảnh, đổi chủ đề thay vì lặp. Tìm kiếm dùng API chính thức và lưu kết quả tối đa 24 giờ. File `nguon-pexels.json` lưu link và tác giả.
+4. Xem và tải MP4 ngay trong tab. App không tự đăng YouTube. Nền dùng theo [giấy phép Pexels](https://www.pexels.com/license/); hãy kiểm tra quyền sử dụng bài hát và bản thu riêng.
+
+Kiểm tra phát triển (không cần key Pexels): cài `httpx` và chạy `python -m unittest discover -s tests -p test_karaoke.py -v`. Các phép thử dùng HTTP/Whisper giả lập và FFmpeg thật, không tải cảnh từ Pexels.

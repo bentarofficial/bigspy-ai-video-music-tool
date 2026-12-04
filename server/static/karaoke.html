@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tạo video Karaoke · Bigspy AI Studio</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{background:#111218;color:#ebebf1;font:16px/1.5 system-ui,sans-serif}
+main{max-width:920px;padding:24px;margin:auto}h1,h2{line-height:1.16;margin:0 0 12px}p{margin:0 0 14px}
+.kcard{background:#1b1e28;border:1px solid #353747;border-radius:16px;padding:20px;margin:18px 0}
+.kgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}
+label{display:block;font-weight:650}input,select,textarea{display:block;width:100%;padding:10px;color:inherit;background:#101119;border:1px solid #50536a;border-radius:8px;margin-top:6px;font:inherit}
+textarea{resize:vertical}.full{grid-column:1/-1}.hint{color:#b9bece;font-size:.93rem;font-weight:400;margin-top:4px}
+a{color:#accaff}.action{font:inherit;background:#e8cf8a;color:#181612;border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer}.action:disabled{opacity:.55;cursor:wait}
+video{width:100%;max-height:540px;background:#0a0b0d;margin:12px 0}.links{display:flex;gap:18px;flex-wrap:wrap}
+#status[data-error="true"]{color:#ffb1b1} :focus-visible{outline:2px solid #a8cbff;outline-offset:3px}
+@media(max-width:600px){main{padding:16px}.kgrid{grid-template-columns:1fr}}
+</style>
+<script defer src="/tabs.js"></script>
+<script defer src="/karaoke.js"></script>
+</head>
+<body>
+<main>
+<h1>Tạo video Karaoke</h1>
+<p>Canh lời từ bản có giọng, xuất bằng beat không lời và ghép cảnh chuyển động nếu bật Pexels.</p>
+<form class="kcard" id="karaoke-form">
+<div class="kgrid">
+<label class="full">Tên bài hát <input name="title" maxlength="120" required placeholder="Ví dụ: Thì Thầm Mùa Xuân Chill"></label>
+<label>Bản có lời để canh nhịp <input name="guide" type="file" accept=".mp3,.wav,.m4a,.flac,.ogg,.aac" required><span class="hint">Chọn cùng bản phối với beat. Không đưa vào video xuất.</span></label>
+<label>Beat không lời <input name="backing" type="file" accept=".mp3,.wav,.m4a,.flac,.ogg,.aac" required><span class="hint">Đây là tiếng duy nhất trong video xuất.</span></label>
+<label class="full">Lời bài hát <textarea name="lyrics" rows="7" maxlength="18000" required placeholder="Mỗi dòng một câu. Dán đúng bản phối đang dùng."></textarea></label>
+<label>Nền video <select name="background" id="background"><option value="pexels">Cảnh Pexels tự động</option><option value="solid">Nền tĩnh xanh trầm (không cần API)</option></select><span class="hint" id="pexels-hint">Đang kiểm tra API Pexels…</span></label>
+<label>Chủ đề tìm cảnh Pexels <input name="theme" id="theme" maxlength="95" placeholder="spring blossoms, countryside"><span class="hint">Gợi ý: dùng từ khóa ngắn tiếng Anh.</span></label>
+<label>Độ lệch, giây (tuỳ chọn) <input name="offset" type="number" min="-6" max="6" step=".001" placeholder="Để trống để tự khớp"><span class="hint">Dương nếu chữ cần hiện muộn hơn trên beat.</span></label>
+<label>Model Whisper <select name="model"><option value="small">Small, mặc định</option><option value="base">Base, nhanh hơn</option><option value="medium">Medium, chậm hơn</option></select></label>
+</div>
+<button class="action" id="build" type="submit">Dựng video Full HD</button>
+</form>
+<section class="kcard" id="result" aria-labelledby="result-label" hidden>
+<h2 id="result-label">Bản dựng</h2><p id="status" role="status" aria-live="polite"></p>
+<video id="preview" controls playsinline preload="metadata" hidden></video>
+<div class="links" id="links" hidden><a id="download">Tải MP4</a><a id="credits">Danh sách nguồn Pexels</a></div>
+<ul id="credit-list" class="hint" hidden></ul>
+</section>
+<p class="hint">Cảnh Pexels theo <a href="https://www.pexels.com/license/" rel="noopener noreferrer" target="_blank">giấy phép Pexels</a>. Quyền dùng bài hát và bản thu phải kiểm tra riêng. Studio không tự đăng video.</p>
+</main>
+</body>
+</html>

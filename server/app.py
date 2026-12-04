@@ -26,7 +26,10 @@ LOGO_EXT = {".png", ".webp", ".jpg", ".jpeg", ".svg"}
 ENV_FILE = ROOT / ".env"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # không bật cửa sổ console trên Windows
 
+from server.karaoke import router as karaoke_router  # noqa: E402
+
 app = FastAPI(title="Bigspy AI Studio")
+app.include_router(karaoke_router)
 
 # Starlette lưu file multipart lớn xuống thư mục tạm trước khi gọi endpoint.
 # Dùng cùng ổ với dữ liệu để tránh lỗi mơ hồ khi ổ C (TEMP mặc định) đầy.
